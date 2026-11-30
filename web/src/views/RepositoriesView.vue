@@ -12,6 +12,10 @@ import {
 } from '@/api/client'
 import type { RepoOverviewStats, RepoProvider, RepositoryItem } from '@/api/types'
 import { formatLocalDateTime } from '@/utils/datetime'
+import {
+  clearRepositoryFormReturnToTestSuite,
+  clearTestSuiteFormDraft,
+} from '@/utils/testSuiteFormDraft'
 import Md3LoadState from '@/components/Md3LoadState.vue'
 
 const router = useRouter()
@@ -276,6 +280,8 @@ async function refreshAfterMutation() {
 }
 
 function openCreate() {
+  clearRepositoryFormReturnToTestSuite()
+  clearTestSuiteFormDraft()
   void router.push({ name: 'repository-create' })
 }
 

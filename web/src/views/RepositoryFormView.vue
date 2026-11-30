@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, provide, ref, watch } from 'vue'
 import { DG_FORM_FIELD_SPEC_KEY } from '@/form/formFieldLayout'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import type { VForm } from 'vuetify/components'
 import {
   createMonorepoBundle,
@@ -25,6 +25,12 @@ import type {
   RepositoryPayload,
 } from '@/api/types'
 import { parseFullNameFromCloneUrl } from '@/utils/git'
+import {
+  clearRepositoryFormReturnToTestSuite,
+  clearTestSuiteFormDraft,
+  peekRepositoryFormReturnToTestSuite,
+  repositoryReturnLocationWithRestore,
+} from '@/utils/testSuiteFormDraft'
 import Md3FilledTextField from '@/components/Md3FilledTextField.vue'
 import Md3FilledTextarea from '@/components/Md3FilledTextarea.vue'
 import OutlinedInput from '@/components/OutlinedInput.vue'
@@ -200,8 +206,24 @@ const linkedRepoOptions = computed(() =>
 )
 
 function goBack() {
+  const returnToSuite = peekRepositoryFormReturnToTestSuite()
+  if (returnToSuite && isCreatePage.value) {
+    void router.push(repositoryReturnLocationWithRestore(returnToSuite))
+    return
+  }
+  clearRepositoryFormReturnToTestSuite()
+  clearTestSuiteFormDraft()
   void router.push({ name: 'repositories' })
 }
+
+onBeforeRouteLeave((to) => {
+  const returnToSuite = peekRepositoryFormReturnToTestSuite()
+  if (!returnToSuite) return true
+  if (to.name === 'test-suite-create' || to.name === 'test-suite-edit') return true
+  clearTestSuiteFormDraft()
+  clearRepositoryFormReturnToTestSuite()
+  return true
+})
 const effectiveRepoType = computed(() => {
   const t = repoForm.value.repo_type
   if (t === AUTO_REPO_TYPE && lastDetect.value?.repo_type) {

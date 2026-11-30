@@ -61,7 +61,10 @@
   font-family: ui-monospace, Consolas, 'Courier New', monospace;
   font-size: inherit;
   line-height: inherit;
-  color: inherit;
+  color: rgba(255, 255, 255, 0.82);
+  background: #22252e;
+  padding: 1px 5px;
+  border-radius: 4px;
 }
 
 .ts-suite-form-page--create .md3-filled__footer--textarea .md3-filled__counter,
@@ -379,6 +382,94 @@
 
 .ts-suite-form-page--create .ts-suite-bind-repos-block--md3-filled .md-field-select-values {
   min-height: 0;
+}
+
+/* 无仓库：虚线空槽，与文本输入框视觉区分 */
+.ts-suite-form-page--create .ts-suite-bind-repos-block--empty-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ts-suite-form-page--create .ts-bind-repos-empty-slot__heading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--ts-md3-title);
+}
+
+.ts-suite-form-page--create .ts-bind-repos-empty-slot__heading .md-field-label-sub {
+  font-size: 13px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.ts-suite-form-page--create .ts-bind-repos-empty-slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  min-height: 56px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #14161c;
+  border: 1px dashed #3c4049;
+}
+
+.ts-suite-form-page--create .ts-bind-repos-empty-slot__status {
+  flex: 1 1 12rem;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.ts-suite-form-page--create .ts-bind-repos-empty-slot__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.ts-suite-form-page--create .ts-md3-tonal-capsule-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: #a8c7fa;
+  text-decoration: none;
+  background: rgba(168, 199, 250, 0.12);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.ts-suite-form-page--create a.ts-md3-tonal-capsule-btn:hover {
+  background: rgba(168, 199, 250, 0.2);
+}
+
+.ts-suite-form-page--create .ts-md3-tonal-capsule-btn--icon {
+  padding: 6px 10px;
+  min-width: 36px;
+}
+
+.ts-suite-form-page--create .ts-md3-tonal-capsule-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ts-suite-form-page--create .ts-bind-repos-hint--below-slot {
+  margin: 0;
 }
 
 .ts-suite-form-page--create .ts-suite-bind-repos-block--md3-filled .md-field-helper {

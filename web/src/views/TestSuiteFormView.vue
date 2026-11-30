@@ -20,9 +20,17 @@ import {
   type TestSuiteSourceType,
 } from '@/api/client'
 import { suggestSlugFromName } from '@/utils/suggestSlug'
+import {
+  clearRepositoryFormReturnToTestSuite,
+  clearTestSuiteFormDraft,
+  loadTestSuiteFormDraft,
+  peekRepositoryFormReturnToTestSuite,
+  saveTestSuiteFormDraft,
+  setRepositoryFormReturnToTestSuite,
+  type TestSuiteFormDraft,
+} from '@/utils/testSuiteFormDraft'
 import Md3FilledTextField from '@/components/Md3FilledTextField.vue'
 import Md3FilledTextarea from '@/components/Md3FilledTextarea.vue'
-import OutlinedInput from '@/components/OutlinedInput.vue'
 import OutlinedTextarea from '@/components/OutlinedTextarea.vue'
 import OutlinedPasswordInput from '@/components/OutlinedPasswordInput.vue'
 import OutlinedSelect, { type OutlinedSelectOption } from '@/components/OutlinedSelect.vue'
@@ -32,7 +40,76 @@ const route = useRoute()
 
 provide(DG_FORM_FIELD_SPEC_KEY, true)
 
-const repositoriesAdminHref = computed(() => router.resolve({ name: 'repositories' }).href)
+const repositoryCreateHref = computed(() => router.resolve({ name: 'repository-create' }).href)
+
+function suiteReturnRoute(): TestSuiteFormDraft['returnRoute'] {
+  if (editingId.value) {
+    return { name: 'test-suite-edit', params: { id: editingId.value } }
+  }
+  return { name: 'test-suite-create' }
+}
+
+function persistSuiteDraftBeforeRepoHop() {
+  const returnRoute = suiteReturnRoute()
+  const draft: TestSuiteFormDraft = {
+    version: 1,
+    returnRoute,
+    form: { ...form.value },
+    repositoryIds: [...repositoryIds.value],
+    gitRepoPick: gitRepoPick.value,
+    slugTouched: slugTouched.value,
+    gitCredentialChosen: gitCredentialChosen.value,
+    gitAuthMethod: gitAuthMethod.value,
+    gitAuthPanel: gitAuthPanel.value,
+    gitAccessToken: gitAccessToken.value,
+    gitSshKey: gitSshKey.value,
+    tokenConfigured: tokenConfigured.value,
+    sshConfigured: sshConfigured.value,
+    probeOk: probeOk.value,
+    probePreview: probePreview.value,
+  }
+  saveTestSuiteFormDraft(draft)
+  setRepositoryFormReturnToTestSuite(returnRoute)
+}
+
+function goRepositoryCreate() {
+  persistSuiteDraftBeforeRepoHop()
+  void router.push({ name: 'repository-create' })
+}
+
+function draftMatchesCurrentRoute(draft: TestSuiteFormDraft): boolean {
+  if (draft.returnRoute.name !== route.name) return false
+  if (route.name === 'test-suite-edit') {
+    const id = route.params.id as string | undefined
+    return Boolean(id && draft.returnRoute.params?.id === id)
+  }
+  return route.name === 'test-suite-create'
+}
+
+function applySuiteDraft(draft: TestSuiteFormDraft) {
+  slugTouched.value = draft.slugTouched
+  form.value = { ...draft.form }
+  repositoryIds.value = [...draft.repositoryIds]
+  gitRepoPick.value = draft.gitRepoPick
+  gitCredentialChosen.value = draft.gitCredentialChosen
+  gitAuthMethod.value = draft.gitAuthMethod
+  gitAuthPanel.value = draft.gitAuthPanel
+  gitAccessToken.value = draft.gitAccessToken
+  gitSshKey.value = draft.gitSshKey
+  tokenConfigured.value = draft.tokenConfigured
+  sshConfigured.value = draft.sshConfigured
+  probeOk.value = draft.probeOk
+  probePreview.value = draft.probePreview
+}
+
+function tryRestoreSuiteDraftFromStorage(): boolean {
+  const draft = loadTestSuiteFormDraft()
+  if (!draft || !draftMatchesCurrentRoute(draft)) return false
+  applySuiteDraft(draft)
+  clearTestSuiteFormDraft()
+  clearRepositoryFormReturnToTestSuite()
+  return true
+}
 
 type GitCredentialMode = 'inherit' | 'token' | 'ssh'
 
@@ -140,7 +217,7 @@ const form = ref<TestSuitePayload>({
   description: '',
   external_ref: '',
   enabled: true,
-  source_type: 'git',
+  source_type: 'manual',
   git_url: '',
   git_branch: '',
   case_path: '',
@@ -151,9 +228,9 @@ const form = ref<TestSuitePayload>({
 })
 
 const sourceSegmentOptions: { value: TestSuiteSourceType; title: string }[] = [
+  { value: 'manual', title: '仅手工登记' },
   { value: 'git', title: 'Git 测试仓库 (推荐)' },
   { value: 'webhook', title: '外部 CI / Webhook' },
-  { value: 'manual', title: '仅手工登记' },
 ]
 
 const frameworkTitleMap = computed(() => {
@@ -302,7 +379,6 @@ const gitBranchRefreshHint = computed(() => {
 })
 
 watch(reposCatalogEmpty, (empty) => {
-  if (!isCreatePage.value) return
   if (empty && gitRepoPick.value === 'reuse') gitRepoPick.value = 'custom'
 })
 
@@ -372,6 +448,8 @@ function notify(text: string, color: 'success' | 'error' = 'success') {
 }
 
 function goBack() {
+  clearTestSuiteFormDraft()
+  clearRepositoryFormReturnToTestSuite()
   void router.push({ name: 'test-suites' })
 }
 
@@ -382,7 +460,7 @@ function defaultForm(): TestSuitePayload {
     description: '',
     external_ref: '',
     enabled: true,
-    source_type: 'git',
+    source_type: 'manual',
     git_url: '',
     git_branch: '',
     case_path: '',
@@ -461,6 +539,21 @@ async function loadRepoOptions() {
 }
 
 async function loadEditingSuite() {
+  const pendingSuiteReturn = peekRepositoryFormReturnToTestSuite() !== null
+  const shouldTryRestore = route.query.restore === '1' || pendingSuiteReturn
+  if (shouldTryRestore && tryRestoreSuiteDraftFromStorage()) {
+    if (route.query.restore === '1') {
+      await router.replace({
+        name: route.name as 'test-suite-create' | 'test-suite-edit',
+        params: route.params,
+      })
+    }
+    return
+  }
+
+  clearTestSuiteFormDraft()
+  clearRepositoryFormReturnToTestSuite()
+
   if (!editingId.value) {
     openCreate()
     return
@@ -837,8 +930,7 @@ onMounted(() => {
 
 <template>
   <div
-    class="ts-suite-form-page repo-form-page ts-suite-form-page--pure"
-    :class="isCreatePage ? 'ts-suite-form-page--create' : 'dg-outlined-form-page'"
+    class="ts-suite-form-page repo-form-page ts-suite-form-page--pure ts-suite-form-page--create"
   >
     <header class="repo-form-page__topbar">
       <div class="repo-form-page__topbar-main">
@@ -862,7 +954,6 @@ onMounted(() => {
       <section class="dg-form-card ts-suite-card ts-suite-card--basic">
         <h2 class="dg-form-card__title">
           <svg
-            v-if="isCreatePage"
             class="dg-form-card__title-icon"
             viewBox="0 0 24 24"
             fill="none"
@@ -878,7 +969,7 @@ onMounted(() => {
           </svg>
           基础信息
         </h2>
-        <div v-if="isCreatePage" class="dg-form-grid-2 dg-form-grid-2--pair ts-basic-md3-pair">
+        <div class="dg-form-grid-2 dg-form-grid-2--pair ts-basic-md3-pair">
           <div class="dg-form-item form-group md-field-item">
             <Md3FilledTextField
               id="ts-form-name"
@@ -946,76 +1037,78 @@ onMounted(() => {
             </Md3FilledTextField>
           </div>
         </div>
-        <div v-else class="dg-form-grid-2 dg-form-grid-2--pair">
-          <div
-            class="dg-form-item form-group md-field-item"
-            :class="{ 'ts-field-wrap--error': nameFieldError }"
-          >
-            <OutlinedInput
-              id="ts-form-name"
-              v-model="form.name"
-              label-above
-              maxlength="32"
-              placeholder="请填写"
-              helper-text="建议 32 字以内"
-              @blur="validateNameOnBlur"
-            >
-              <template #label>
-                用例集名称 <span class="dg-form-required required-star" aria-hidden="true">*</span>
-              </template>
-            </OutlinedInput>
-            <p v-if="nameFieldError" class="ts-field-error" role="alert">{{ nameFieldError }}</p>
-          </div>
-          <div
-            class="dg-form-item form-group md-field-item"
-            :class="{ 'ts-field-wrap--error': slugFieldError }"
-          >
-            <OutlinedInput
-              id="ts-form-slug"
-              v-model="form.slug"
-              label-above
-              mono
-              placeholder="例如 order-service-cases（小写字母、数字、点、连字符）"
-              @update:model-value="onSlugInput"
-              @blur="validateSlugOnBlur"
-            >
-              <template #label>
-                唯一标识 (Slug) <span class="dg-form-required required-star" aria-hidden="true">*</span>
-              </template>
-            </OutlinedInput>
-            <p v-if="slugFieldError" class="ts-field-error" role="alert">{{ slugFieldError }}</p>
-          </div>
-        </div>
         <div
           ref="bindReposSectionRef"
           class="dg-form-item dg-form-item--full form-group md-field-item ts-suite-bind-repos-block"
-          :class="{ 'ts-suite-bind-repos-block--md3-filled': isCreatePage }"
+          :class="{
+            'ts-suite-bind-repos-block--md3-filled': !reposCatalogEmpty,
+            'ts-suite-bind-repos-block--empty-slot': reposCatalogEmpty,
+          }"
         >
+          <template v-if="reposCatalogEmpty">
+            <p class="ts-bind-repos-empty-slot__heading">
+              <span class="ts-bind-repos-empty-slot__title">关联业务仓库</span>
+              <span class="md-field-label-sub">（可选，支持多选）</span>
+            </p>
+            <div class="ts-bind-repos-empty-slot" role="status">
+              <span class="ts-bind-repos-empty-slot__status">当前暂无可用业务仓库</span>
+              <div class="ts-bind-repos-empty-slot__actions">
+                <a
+                  :href="repositoryCreateHref"
+                  class="ts-md3-tonal-capsule-btn"
+                  @click.prevent="goRepositoryCreate"
+                >
+                  前往接入仓库 ↗
+                </a>
+                <button
+                  type="button"
+                  class="ts-md3-tonal-capsule-btn ts-md3-tonal-capsule-btn--icon"
+                  :disabled="reposLoading"
+                  title="刷新列表"
+                  aria-label="刷新业务仓库列表"
+                  @click="loadRepoOptions()"
+                >
+                  <span v-if="reposLoading" class="ts-icon-btn__spinner" aria-hidden="true" />
+                  <svg
+                    v-else
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <p class="ts-bind-repos-hint ts-bind-repos-hint--below-slot">
+              保存后自动写入对应业务仓库的
+              <span class="ts-link-repos-mono">test_suite_id</span>
+              ，建立双向追溯绑定
+            </p>
+          </template>
           <OutlinedSelect
+            v-else
             id="ts-form-repos"
             v-model="repositoryIds"
-            :label-above="!isCreatePage"
+            :label-above="false"
             :options="linkedRepoSelectOptions"
             multiple
             searchable
-            :menu-checkboxes="isCreatePage"
-            :tag-leading-icon="isCreatePage ? 'repo' : ''"
-            :placeholder="isCreatePage ? '' : '选择要关联的业务仓库'"
-            :suppress-menu-when-empty="isCreatePage"
-            :menu-surface-class="isCreatePage ? 'md-field-select-menu--md3-create' : ''"
+            menu-checkboxes
+            tag-leading-icon="repo"
+            placeholder=""
+            suppress-menu-when-empty
+            menu-surface-class="md-field-select-menu--md3-create"
             :disabled="reposLoading"
           >
-            <template v-if="isCreatePage && reposCatalogEmpty" #empty-trigger-action>
-              <a
-                :href="repositoriesAdminHref"
-                class="ts-repos-empty-shortcut"
-                target="_blank"
-                rel="noopener noreferrer"
-                @click.stop
-              >
-                前往接入仓库 ↗
-              </a>
-            </template>
             <template #label>
               关联业务仓库<span class="md-field-label-sub">（可选，支持多选）</span>
             </template>
@@ -1031,15 +1124,13 @@ onMounted(() => {
                 </svg>
                 <p class="ts-linked-menu-empty__title">暂无已接入的业务仓库</p>
                 <p class="ts-linked-menu-empty__hint">
-                  可先点右下角「创建」保存用例集，稍后再绑定业务仓库。
+                  可先保存用例集，稍后再绑定业务仓库。
                 </p>
                 <a
-                  :href="repositoriesAdminHref"
+                  :href="repositoryCreateHref"
                   class="ts-linked-menu-empty__link"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  @click.stop
-                >前往仓库管理 ↗</a>
+                  @click.stop.prevent="goRepositoryCreate"
+                >前往接入仓库 ↗</a>
               </div>
             </template>
             <template #helper>
@@ -1051,7 +1142,7 @@ onMounted(() => {
             </template>
           </OutlinedSelect>
         </div>
-        <div v-if="isCreatePage" class="dg-form-item dg-form-item--full form-group md-field-item">
+        <div class="dg-form-item dg-form-item--full form-group md-field-item">
           <Md3FilledTextarea
             id="ts-form-desc"
             :model-value="form.description ?? ''"
@@ -1064,20 +1155,7 @@ onMounted(() => {
             </template>
           </Md3FilledTextarea>
         </div>
-        <div v-else class="dg-form-item dg-form-item--full form-group md-field-item">
-          <OutlinedTextarea
-            id="ts-form-desc"
-            v-model="form.description"
-            label-above
-            placeholder="补充说明该用例集覆盖的业务模块或执行注意事项…"
-            :rows="3"
-          >
-            <template #label>
-              描述说明<span class="md-field-label-sub">（可选）</span>
-            </template>
-          </OutlinedTextarea>
-        </div>
-        <div v-if="isCreatePage" class="ts-basic-settings">
+        <div class="ts-basic-settings">
           <button
             type="button"
             class="ts-enable-status-bar"
@@ -1093,7 +1171,13 @@ onMounted(() => {
                 >
                   <span class="ts-enable-status-pill__dot" aria-hidden="true" />
                   <span class="ts-enable-status-pill__text">
-                    {{ form.enabled ? '创建后立即生效' : '暂存为草稿' }}
+                    {{
+                      form.enabled
+                        ? isCreatePage
+                          ? '创建后立即生效'
+                          : '保存后立即生效'
+                        : '暂存为草稿'
+                    }}
                   </span>
                 </span>
               </span>
@@ -1112,28 +1196,11 @@ onMounted(() => {
             </span>
           </button>
         </div>
-        <div v-else class="ts-suite-enable-row ts-suite-enable-row--after-bind">
-          <button
-            type="button"
-            role="switch"
-            class="ts-m3-switch"
-            :class="{ 'ts-m3-switch--on': form.enabled }"
-            :aria-checked="form.enabled"
-            @click="form.enabled = !form.enabled"
-          >
-            <span class="ts-m3-switch__thumb" aria-hidden="true" />
-          </button>
-          <span class="ts-enable-label">
-            <span class="ts-enable-label__main">立即启用该用例集</span>
-            <span class="ts-enable-label__sub">（启用后在精准回归与仓库配置中可见）</span>
-          </span>
-        </div>
       </section>
 
       <section class="dg-form-card ts-suite-card ts-suite-card--source">
         <h2 class="dg-form-card__title">
           <svg
-            v-if="isCreatePage"
             class="dg-form-card__title-icon"
             viewBox="0 0 24 24"
             fill="none"
@@ -1169,65 +1236,42 @@ onMounted(() => {
         </div>
 
         <template v-if="form.source_type === 'git'">
-          <div
-            class="ts-source-config-stack ts-git-config-stack"
-            :class="{ 'ts-source-inset-panel': isCreatePage }"
-          >
-            <template v-if="isCreatePage">
-              <p class="ts-git-origin-field__label ts-git-origin-field__label--inset">代码库位置</p>
-              <div class="ts-git-pick-cards" role="radiogroup" aria-label="代码库位置">
-                <button
-                  type="button"
-                  class="ts-git-pick-card"
-                  :class="{ 'ts-git-pick-card--active': gitRepoPick === 'custom' }"
-                  role="radio"
-                  :aria-checked="gitRepoPick === 'custom'"
-                  @click="gitRepoPick = 'custom'"
-                >
-                  <span class="ts-git-pick-card__dot" aria-hidden="true" />
-                  <span class="ts-git-pick-card__label">独立仓库</span>
-                </button>
-                <button
-                  type="button"
-                  class="ts-git-pick-card"
-                  :class="{
-                    'ts-git-pick-card--active': gitRepoPick === 'reuse',
-                    'ts-git-pick-card--disabled': reposCatalogEmpty,
-                  }"
-                  role="radio"
-                  :aria-checked="gitRepoPick === 'reuse'"
-                  :aria-disabled="reposCatalogEmpty"
-                  :disabled="reposCatalogEmpty"
-                  @click="!reposCatalogEmpty && (gitRepoPick = 'reuse')"
-                >
-                  <span class="ts-git-pick-card__dot" aria-hidden="true" />
-                  <span class="ts-git-pick-card__text">
-                    <span class="ts-git-pick-card__label">复用业务仓库</span>
-                    <span v-if="reposCatalogEmpty" class="ts-git-pick-card__sub">暂无可用业务仓库</span>
-                  </span>
-                </button>
-              </div>
-            </template>
-            <div v-else class="ts-git-origin-field" role="group" aria-labelledby="ts-git-origin-label">
-              <p id="ts-git-origin-label" class="ts-git-origin-field__label outlined-label">
-                代码库位置
-              </p>
-              <div class="ts-native-radio-row" role="radiogroup" aria-label="代码库位置">
-                <label class="ts-native-radio">
-                  <input v-model="gitRepoPick" type="radio" name="ts-git-origin" value="custom" />
-                  <span class="ts-native-radio__dot" aria-hidden="true" />
-                  <span class="ts-native-radio__text">独立仓库</span>
-                </label>
-                <label class="ts-native-radio">
-                  <input v-model="gitRepoPick" type="radio" name="ts-git-origin" value="reuse" />
-                  <span class="ts-native-radio__dot" aria-hidden="true" />
-                  <span class="ts-native-radio__text">复用业务仓库</span>
-                </label>
-              </div>
+          <div class="ts-source-config-stack ts-git-config-stack ts-source-inset-panel">
+            <p class="ts-git-origin-field__label ts-git-origin-field__label--inset">代码库位置</p>
+            <div class="ts-git-pick-cards" role="radiogroup" aria-label="代码库位置">
+              <button
+                type="button"
+                class="ts-git-pick-card"
+                :class="{ 'ts-git-pick-card--active': gitRepoPick === 'custom' }"
+                role="radio"
+                :aria-checked="gitRepoPick === 'custom'"
+                @click="gitRepoPick = 'custom'"
+              >
+                <span class="ts-git-pick-card__dot" aria-hidden="true" />
+                <span class="ts-git-pick-card__label">独立仓库</span>
+              </button>
+              <button
+                type="button"
+                class="ts-git-pick-card"
+                :class="{
+                  'ts-git-pick-card--active': gitRepoPick === 'reuse',
+                  'ts-git-pick-card--disabled': reposCatalogEmpty,
+                }"
+                role="radio"
+                :aria-checked="gitRepoPick === 'reuse'"
+                :aria-disabled="reposCatalogEmpty"
+                :disabled="reposCatalogEmpty"
+                @click="!reposCatalogEmpty && (gitRepoPick = 'reuse')"
+              >
+                <span class="ts-git-pick-card__dot" aria-hidden="true" />
+                <span class="ts-git-pick-card__text">
+                  <span class="ts-git-pick-card__label">复用业务仓库</span>
+                  <span v-if="reposCatalogEmpty" class="ts-git-pick-card__sub">暂无可用业务仓库</span>
+                </span>
+              </button>
             </div>
             <div v-if="gitRepoPick === 'custom'" class="dg-form-item dg-form-item--full form-group md-field-item ts-md3-filled-field">
               <Md3FilledTextField
-                v-if="isCreatePage"
                 id="ts-form-git-url"
                 v-model="form.git_url"
                 mono
@@ -1257,45 +1301,32 @@ onMounted(() => {
                   </button>
                 </template>
               </Md3FilledTextField>
-              <OutlinedInput
-                v-else
-                id="ts-form-git-url"
-                v-model="form.git_url"
-                label-above
-                label="测试仓库地址"
-                mono
-                placeholder="https://gitlab.com/qa/api-tests.git"
-                helper-text="Git URL / 本地路径；支持 GitLab、GitHub 等 HTTPS/SSH"
-                @blur="onGitUrlBlur"
-              />
             </div>
             <div v-else class="dg-form-item dg-form-item--full form-group md-field-item ts-md3-filled-field">
               <OutlinedSelect
                 id="ts-form-git-reuse"
                 v-model="reuseRepoFieldModel"
-                :label-above="!isCreatePage"
-                :label="isCreatePage ? '' : '复用业务仓库'"
+                :label-above="false"
+                label=""
                 :options="linkedRepoSelectOptions"
                 searchable
                 clearable
-                :menu-surface-class="isCreatePage ? 'md-field-select-menu--md3-create ts-reuse-repo-menu' : ''"
+                menu-surface-class="md-field-select-menu--md3-create ts-reuse-repo-menu"
                 :disabled="reposLoading || reposCatalogEmpty"
               >
-                <template v-if="isCreatePage" #label>
+                <template #label>
                   复用业务仓库 <span class="dg-form-required required-star" aria-hidden="true">*</span>
                 </template>
-                <template v-if="isCreatePage" #empty>
+                <template #empty>
                   <div v-if="!linkedRepoSelectOptions.length" class="ts-reuse-repo-menu-empty">
                     <p class="ts-reuse-repo-menu-empty__text">
                       暂无可选业务仓库，请先在上方「基础信息」中关联仓库，或接入新仓库。
                     </p>
                     <div class="ts-reuse-repo-menu-empty__actions">
                       <a
-                        :href="repositoriesAdminHref"
+                        :href="repositoryCreateHref"
                         class="ts-md3-text-btn"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        @click.stop
+                        @click.stop.prevent="goRepositoryCreate"
                       >前往接入仓库 ↗</a>
                       <button type="button" class="ts-md3-text-btn" @click.stop="scrollToBindRepos">
                         回顶部选择 ↑
@@ -1309,39 +1340,36 @@ onMounted(() => {
             <p v-if="gitRepoPick === 'custom' && cloneUrlHint" class="ts-form-hint ts-form-hint--parse">
               {{ cloneUrlHint }}
             </p>
-            <div class="ts-suite-git-pair-row" :class="{ 'ts-suite-git-pair-row--md3': isCreatePage }">
+            <div class="ts-suite-git-pair-row ts-suite-git-pair-row--md3">
               <div class="dg-form-item form-group md-field-item ts-suite-git-pair-row__cell ts-suite-git-branch-cell ts-md3-filled-field">
-                <div class="ts-suite-git-branch-wrap" :class="{ 'ts-suite-git-branch-wrap--md3': isCreatePage }">
+                <div class="ts-suite-git-branch-wrap ts-suite-git-branch-wrap--md3">
                   <OutlinedSelect
                     id="ts-form-git-branch"
                     v-model="form.git_branch"
-                    :label-above="!isCreatePage"
-                    :label="isCreatePage ? '' : '目标分支'"
+                    :label-above="false"
+                    label=""
                     placeholder="例如 main"
                     :options="gitBranchSelectOptions"
                     searchable
                     free-solo
                     clearable
-                    :menu-surface-class="isCreatePage ? 'md-field-select-menu--md3-create' : ''"
+                    menu-surface-class="md-field-select-menu--md3-create"
                     :disabled="gitBranchesLoading"
-                    :helper-text="isCreatePage ? undefined : gitBranchesHint || undefined"
                   >
-                    <template v-if="isCreatePage" #label>
+                    <template #label>
                       目标分支 <span class="dg-form-required required-star" aria-hidden="true">*</span>
                     </template>
-                    <template v-if="isCreatePage" #empty>
+                    <template #empty>
                       暂无分支缓存，点击右侧刷新拉取或直接输入
                     </template>
                   </OutlinedSelect>
                   <button
                     type="button"
                     :class="[
-                      isCreatePage
-                        ? 'ts-md3-tonal-icon-btn ts-suite-branch-refresh-btn--md3'
-                        : 'ts-icon-btn ts-suite-branch-refresh-btn',
+                      'ts-md3-tonal-icon-btn ts-suite-branch-refresh-btn--md3',
                       {
                         'ts-md3-tonal-icon-btn--ready':
-                          isCreatePage && canFetchGitBranches && !gitBranchesLoading,
+                          canFetchGitBranches && !gitBranchesLoading,
                       },
                     ]"
                     :disabled="gitBranchesLoading || !canFetchGitBranches"
@@ -1361,16 +1389,12 @@ onMounted(() => {
                     </svg>
                   </button>
                 </div>
-                <p
-                  v-if="isCreatePage && gitBranchesHint"
-                  class="md-field-helper ts-git-branch-hint"
-                >
+                <p v-if="gitBranchesHint" class="md-field-helper ts-git-branch-hint">
                   {{ gitBranchesHint }}
                 </p>
               </div>
               <div class="dg-form-item form-group md-field-item ts-suite-git-pair-row__cell ts-md3-filled-field">
                 <Md3FilledTextField
-                  v-if="isCreatePage"
                   id="ts-form-case-path"
                   v-model="form.case_path"
                   mono
@@ -1381,22 +1405,12 @@ onMounted(() => {
                     用例扫描目录 <span class="dg-form-required required-star" aria-hidden="true">*</span>
                   </template>
                 </Md3FilledTextField>
-                <OutlinedInput
-                  v-else
-                  id="ts-form-case-path"
-                  v-model="form.case_path"
-                  label-above
-                  label="用例扫描目录"
-                  mono
-                  placeholder="cases/"
-                  helper-text="例如 cases/"
-                />
               </div>
             </div>
             <div
               class="ts-suite-framework-row"
               :class="
-                isCreatePage && gitRepoPick === 'custom'
+                gitRepoPick === 'custom'
                   ? 'dg-form-grid-2 ts-suite-fw-credential-row'
                   : [
                       'dg-form-item',
@@ -1404,7 +1418,7 @@ onMounted(() => {
                       'form-group',
                       'md-field-item',
                       'ts-suite-framework-only',
-                      isCreatePage && gitRepoPick === 'reuse' ? 'ts-suite-framework-row--reuse-full' : '',
+                      gitRepoPick === 'reuse' ? 'ts-suite-framework-row--reuse-full' : '',
                     ]
               "
             >
@@ -1412,17 +1426,17 @@ onMounted(() => {
                 <OutlinedSelect
                   id="ts-form-framework"
                   v-model="frameworkFieldModel"
-                  :label-above="!isCreatePage"
-                  :label="isCreatePage ? '' : '测试框架类型'"
+                  :label-above="false"
+                  label=""
                   :options="frameworkSelectOptions"
                   searchable
                   clearable
-                  :menu-surface-class="isCreatePage ? 'md-field-select-menu--md3-create' : ''"
+                  menu-surface-class="md-field-select-menu--md3-create"
                 >
-                  <template v-if="isCreatePage" #label>
+                  <template #label>
                     测试框架类型 <span class="dg-form-required required-star" aria-hidden="true">*</span>
                   </template>
-                  <template v-if="isCreatePage" #option="{ option }">
+                  <template #option="{ option }">
                     <div class="ts-framework-opt">
                       <span class="ts-framework-opt__chip" aria-hidden="true">{{ frameworkChip(option.value) }}</span>
                       <span class="ts-framework-opt__label">{{ option.label }}</span>
@@ -1431,7 +1445,7 @@ onMounted(() => {
                 </OutlinedSelect>
               </div>
               <div
-                v-if="isCreatePage && gitRepoPick === 'custom'"
+                v-if="gitRepoPick === 'custom'"
                 class="form-group md-field-item ts-md3-filled-field"
               >
                 <OutlinedSelect
@@ -1453,7 +1467,6 @@ onMounted(() => {
             </div>
             <div
               v-if="
-                isCreatePage &&
                 gitRepoPick === 'custom' &&
                 gitCredentialChosen &&
                 gitCredentialMode === 'token'
@@ -1477,7 +1490,6 @@ onMounted(() => {
             </div>
             <div
               v-else-if="
-                isCreatePage &&
                 gitRepoPick === 'custom' &&
                 gitCredentialChosen &&
                 gitCredentialMode === 'ssh'
@@ -1501,10 +1513,7 @@ onMounted(() => {
                 </template>
               </OutlinedTextarea>
             </div>
-            <div
-              v-if="isCreatePage"
-              class="ts-source-inset-footer"
-            >
+            <div class="ts-source-inset-footer">
               <label
                 v-if="gitRepoPick === 'custom'"
                 class="ts-native-checkbox ts-md3-ssl-check"
@@ -1601,12 +1610,10 @@ onMounted(() => {
 
         <template v-else-if="form.source_type === 'webhook'">
           <div
-            class="ts-source-config-stack ts-git-config-stack ts-webhook-stack"
-            :class="{ 'ts-source-inset-panel ts-webhook-inset-panel': isCreatePage }"
+            class="ts-source-config-stack ts-git-config-stack ts-webhook-stack ts-source-inset-panel ts-webhook-inset-panel"
           >
             <div class="dg-form-item form-group md-field-item ts-suite-webhook-url-item ts-md3-filled-field">
               <Md3FilledTextField
-                v-if="isCreatePage"
                 id="ts-form-trigger-url"
                 v-model="form.trigger_webhook_url"
                 mono
@@ -1655,23 +1662,9 @@ onMounted(() => {
                   精准回归时将向此地址发送 POST 请求（携带 api_list 与 job_id）
                 </template>
               </Md3FilledTextField>
-              <OutlinedInput
-                v-else
-                id="ts-form-trigger-url"
-                v-model="form.trigger_webhook_url"
-                label-above
-                label="调度触发 Webhook URL"
-                mono
-              >
-                <template #helper>
-                  例如 <span class="ts-link-repos-mono">https://ci.example.com/hooks/diffgate</span>；
-                  精准回归时将 POST <strong>api_list</strong> 与 <strong>job_id</strong>
-                </template>
-              </OutlinedInput>
             </div>
             <div class="dg-form-item form-group md-field-item ts-md3-filled-field ts-suite-external-ref-item">
               <Md3FilledTextField
-                v-if="isCreatePage"
                 id="ts-form-external-ref"
                 :model-value="form.external_ref ?? ''"
                 placeholder="Jenkins Job / 流水线 ID"
@@ -1680,16 +1673,8 @@ onMounted(() => {
                 <template #label>外部平台引用 ID</template>
                 <template #helper>可选：Jenkins Job / 流水线 ID</template>
               </Md3FilledTextField>
-              <OutlinedInput
-                v-else
-                id="ts-form-external-ref"
-                v-model="form.external_ref"
-                label-above
-                label="外部平台引用 ID"
-                helper-text="可选：Jenkins Job / 流水线 ID"
-              />
             </div>
-            <div v-if="isCreatePage" class="ts-webhook-inset-footer">
+            <div class="ts-webhook-inset-footer">
               <button
                 type="button"
                 class="ts-outlined-btn ts-webhook-ping-btn"
@@ -1713,192 +1698,14 @@ onMounted(() => {
           </div>
         </template>
       </section>
-
-      <section
-        v-if="form.source_type === 'git' && !isCreatePage"
-        class="dg-form-card ts-suite-card ts-suite-card--advanced"
-      >
-        <h2 v-if="!isCreatePage" class="dg-form-card__title">
-          <svg
-            class="dg-form-card__title-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.75"
-            aria-hidden="true"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-            />
-          </svg>
-          认证与高级选项
-        </h2>
-        <div v-if="!isCreatePage" class="ts-auth-advanced-row">
-          <div
-            v-if="gitRepoPick === 'custom'"
-            class="ts-auth-advanced-row__credential"
-          >
-            <OutlinedSelect
-              id="ts-form-git-auth-preset"
-              v-model="gitCredentialSelectModel"
-              label-above
-              label="凭证模式"
-              :options="gitCredentialSelectOptions"
-              clearable
-            >
-              <template #helper>
-                <span class="ts-credential-inherit-hint">
-                  默认自动继承；跨平台或私有仓库可单独指定 Token / SSH。
-                  <span
-                    v-if="tokenConfigured || sshConfigured"
-                    class="ts-suite-auth-panels__badge"
-                  >已保存凭证</span>
-                </span>
-              </template>
-            </OutlinedSelect>
-          </div>
-          <div
-            v-if="gitRepoPick === 'custom'"
-            class="ts-auth-advanced-row__ssl"
-          >
-            <label class="ts-native-checkbox">
-              <input v-model="form.skip_ssl_verify" type="checkbox" />
-              <span class="ts-native-checkbox__box" aria-hidden="true" />
-              <span class="ts-native-checkbox__text">跳过内网自签名 SSL 证书校验</span>
-            </label>
-          </div>
-        </div>
-        <div
-          v-if="gitRepoPick === 'custom' && gitCredentialChosen && gitCredentialMode !== 'inherit'"
-          class="ts-suite-auth-subpanel"
-        >
-          <p class="ts-suite-auth-subpanel__title">指定独立凭证</p>
-          <div
-            v-if="gitCredentialMode === 'token'"
-            class="dg-form-item form-group md-field-item ts-suite-auth-subpanel__field"
-          >
-            <OutlinedPasswordInput
-              id="ts-form-git-token"
-              v-model="gitAccessToken"
-              :label-above="!isCreatePage"
-              :label="isCreatePage ? '' : '访问令牌 (PAT / Deploy Token)'"
-              control-class="md-field-control--mono"
-              allow-paste
-              :helper-text="gitTokenHelper"
-            >
-              <template v-if="isCreatePage" #label>
-                访问令牌 (PAT / Deploy Token)
-                <span class="dg-form-required required-star" aria-hidden="true">*</span>
-              </template>
-            </OutlinedPasswordInput>
-          </div>
-          <div
-            v-else
-            class="dg-form-item form-group md-field-item ts-suite-auth-subpanel__field ts-suite-ssh-key-block"
-          >
-            <OutlinedTextarea
-              id="ts-form-git-ssh"
-              v-model="gitSshKey"
-              :label-above="!isCreatePage"
-              :label="isCreatePage ? '' : 'SSH 私钥内容'"
-              :rows="5"
-              allow-file-import
-              accept-file-types=".pem,.key,.pub,text/plain"
-              control-class="md-field-control--mono"
-              :helper-text="gitSshHelper"
-            >
-              <template v-if="isCreatePage" #label>
-                SSH 私钥内容 <span class="dg-form-required required-star" aria-hidden="true">*</span>
-              </template>
-            </OutlinedTextarea>
-          </div>
-        </div>
-        <p v-else-if="gitRepoPick === 'reuse' && !isCreatePage" class="ts-auth-reuse-hint">
-          复用业务仓库时将自动继承该仓库的访问凭据与 SSL 策略。
-        </p>
-        <div v-if="!isCreatePage" class="ts-suite-probe-block ts-suite-probe-callout">
-          <div class="ts-suite-probe-callout__actions">
-            <button
-              type="button"
-              class="ts-outlined-btn ts-suite-probe-btn"
-              :disabled="probeLoading"
-              @click="runConnectivityProbe"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path
-                  d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linejoin="round"
-                />
-              </svg>
-              {{ probeLoading ? '正在连接仓库并扫描用例…' : '测试连通性并预览用例数' }}
-            </button>
-            <p class="ts-suite-probe-callout__hint">
-              点击可提前校验权限并预览识别出的 API 数量
-            </p>
-          </div>
-          <div
-            v-if="probePreview?.success"
-            class="ts-suite-probe-panel ts-suite-probe-panel--success"
-            role="status"
-          >
-            <p class="ts-suite-probe-panel__head">
-              <span class="ts-suite-probe-panel__icon ts-suite-probe-panel__icon--ok" aria-hidden="true">✓</span>
-              <span>{{ probeSuccessHeadline }}</span>
-            </p>
-            <ul v-if="probePreview.sample_cases.length" class="ts-suite-probe-samples">
-              <li v-for="(c, idx) in probePreview.sample_cases" :key="`${c.file_path}-${idx}`">
-                <span class="ts-suite-probe-samples__route">{{ c.method }} {{ c.normalized_route }}</span>
-                <span class="ts-suite-probe-samples__sep">←</span>
-                <span class="ts-suite-probe-samples__title">{{ c.title }}</span>
-              </li>
-            </ul>
-            <p v-if="probeZeroCasesWarning" class="ts-suite-probe-panel__amber">
-              {{ probeZeroCasesWarning }}
-            </p>
-            <ul v-if="probePreview.warnings.length" class="ts-suite-probe-panel__warnings">
-              <li v-for="(w, wi) in probePreview.warnings" :key="wi">{{ w }}</li>
-            </ul>
-          </div>
-          <div
-            v-else-if="probePreview && !probePreview.success"
-            class="ts-suite-probe-panel ts-suite-probe-panel--error"
-            role="alert"
-          >
-            <span class="ts-suite-probe-panel__icon ts-suite-probe-panel__icon--err" aria-hidden="true">!</span>
-            <span class="ts-suite-probe-panel__error-text">{{ probeFailureMessage }}</span>
-            <button
-              type="button"
-              class="ts-suite-probe-retry text-none"
-              :disabled="probeLoading"
-              @click="runConnectivityProbe"
-            >
-              重试
-            </button>
-          </div>
-        </div>
-      </section>
     </form>
 
     <footer class="repo-form-page__dock ts-suite-form-dock">
       <div
-        class="repo-form-page__dock-inner ts-suite-form-dock__inner"
-        :class="{ 'ts-suite-form-dock__inner--create-md3': isCreatePage }"
+        class="repo-form-page__dock-inner ts-suite-form-dock__inner ts-suite-form-dock__inner--create-md3"
       >
-        <button
-          v-if="!isCreatePage"
-          type="button"
-          class="ts-ghost-btn ts-suite-dock-cancel"
-          @click="goBack"
-        >
-          取消
-        </button>
         <div class="repo-form-page__dock-actions ts-suite-dock-actions">
           <button
-            v-if="isCreatePage"
             type="button"
             class="ts-ghost-btn ts-suite-dock-cancel"
             @click="goBack"

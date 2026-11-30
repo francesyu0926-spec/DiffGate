@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import axios from 'axios'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   deleteTestSuite,
@@ -89,6 +89,15 @@ const paginationNavButtons = computed(() => [
 const deleteDialog = ref(false)
 const deleteTarget = ref<TestSuiteItem | null>(null)
 
+const deleteLinkedRepoCount = computed(() => {
+  const t = deleteTarget.value
+  if (!t) return 0
+  if (typeof t.repo_count === 'number') return t.repo_count
+  return t.linked_repository_ids?.length ?? 0
+})
+
+const canDeleteSuite = computed(() => deleteLinkedRepoCount.value === 0)
+
 const syncingId = ref<string | null>(null)
 
 const snackbar = ref({ show: false, text: '', color: 'success' as 'success' | 'error' })
@@ -160,12 +169,23 @@ function askDelete(row: TestSuiteItem) {
   deleteDialog.value = true
 }
 
+watch(deleteDialog, (open) => {
+  if (!open) return
+  void nextTick(() => {
+    document.querySelector<HTMLElement>('.ts-suite-delete-dialog')?.focus()
+  })
+})
+
+function closeDeleteDialog() {
+  deleteDialog.value = false
+  deleteTarget.value = null
+}
+
 async function confirmDelete() {
-  if (!deleteTarget.value) return
+  if (!deleteTarget.value || !canDeleteSuite.value) return
   try {
     await deleteTestSuite(deleteTarget.value.id)
-    deleteDialog.value = false
-    deleteTarget.value = null
+    closeDeleteDialog()
     notify('已删除')
     await load()
   } catch (err) {
@@ -424,19 +444,75 @@ onMounted(() => void load())
     </div>
 
 
-    <v-dialog v-model="deleteDialog" max-width="400">
-      <v-card rounded="lg">
-        <v-card-title>删除用例集？</v-card-title>
-        <v-card-text>
-          将删除「{{ deleteTarget?.name }}」。仍有仓库关联时无法删除。
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="deleteDialog = false">取消</v-btn>
-          <v-btn color="error" variant="flat" @click="confirmDelete">删除</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <Teleport to="body">
+      <Transition name="ts-suite-delete-fade">
+        <div
+          v-if="deleteDialog"
+          class="ts-suite-delete-scrim"
+          @click.self="closeDeleteDialog"
+        >
+          <div
+            class="ts-suite-delete-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="ts-suite-delete-dialog-title"
+            tabindex="-1"
+            @keydown.esc.prevent="closeDeleteDialog"
+          >
+            <div class="ts-suite-delete-dialog__icon-wrap" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M4 7h16M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m2 0v12a2 2 0 01-2 2H8a2 2 0 01-2-2V7h12zM10 11v5M14 11v5"
+                  stroke="#FFB4AB"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+            <h2 id="ts-suite-delete-dialog-title" class="ts-suite-delete-dialog__title">
+              删除用例集？
+            </h2>
+            <div class="ts-suite-delete-dialog__body">
+              <p class="ts-suite-delete-dialog__lead">
+                将删除
+                <span class="ts-suite-delete-dialog__name">{{ deleteTarget?.name }}</span>
+              </p>
+              <p class="ts-suite-delete-dialog__recover-hint">删除后该用例集配置将无法恢复。</p>
+              <div class="ts-suite-delete-dialog__status-box">
+                <p
+                  v-if="canDeleteSuite"
+                  class="ts-suite-delete-dialog__status-pill ts-suite-delete-dialog__status-pill--neutral"
+                >
+                  <span class="ts-suite-delete-dialog__status-dot" aria-hidden="true">●</span>
+                  关联仓库：0 · 可安全删除
+                </p>
+                <p
+                  v-else
+                  class="ts-suite-delete-dialog__status-pill ts-suite-delete-dialog__status-pill--blocked"
+                >
+                  <span class="ts-suite-delete-dialog__status-dot" aria-hidden="true">●</span>
+                  关联仓库：{{ deleteLinkedRepoCount }} · 请先解除关联后再删除
+                </p>
+              </div>
+            </div>
+            <div class="ts-suite-delete-dialog__actions">
+              <button type="button" class="ts-suite-delete-dialog__cancel" @click="closeDeleteDialog">
+                取消
+              </button>
+              <button
+                type="button"
+                class="ts-suite-delete-dialog__confirm"
+                :disabled="!canDeleteSuite"
+                @click="confirmDelete"
+              >
+                删除
+              </button>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
 
     <v-snackbar
       v-model="snackbar.show"
@@ -827,5 +903,196 @@ onMounted(() => void load())
 .v-overlay__content.ts-row-tooltip--danger,
 .v-overlay__content.ts-row-tooltip--danger .v-tooltip__content {
   color: #f87171 !important;
+}
+
+/* 删除用例集 MD3 对话框 */
+.ts-suite-delete-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 2400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.ts-suite-delete-dialog {
+  width: 100%;
+  max-width: 372px;
+  padding: 24px;
+  border-radius: 28px;
+  background: #252830;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+  outline: none;
+  text-align: center;
+}
+
+.ts-suite-delete-dialog__icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 12px;
+  border-radius: 999px;
+  background: rgba(255, 180, 171, 0.16);
+}
+
+.ts-suite-delete-dialog__title {
+  margin: 0 0 12px;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #e2e2e9;
+  text-align: center;
+}
+
+.ts-suite-delete-dialog__body {
+  text-align: center;
+}
+
+.ts-suite-delete-dialog__lead {
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.72);
+  text-align: center;
+}
+
+.ts-suite-delete-dialog__name {
+  display: inline-block;
+  margin: 0 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #e2e2e9;
+  background: #1a1c23;
+  vertical-align: baseline;
+}
+
+.ts-suite-delete-dialog__recover-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.45);
+  text-align: center;
+}
+
+.ts-suite-delete-dialog__status-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.ts-suite-delete-dialog__status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.ts-suite-delete-dialog__status-pill--neutral {
+  color: #a0a4b0;
+  background: #1a1d24;
+}
+
+.ts-suite-delete-dialog__status-pill--blocked {
+  color: #ffb4ab;
+  background: rgba(255, 180, 171, 0.08);
+}
+
+.ts-suite-delete-dialog__status-dot {
+  font-size: 8px;
+  line-height: 1;
+  opacity: 0.85;
+}
+
+.ts-suite-delete-dialog__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: stretch;
+  margin-top: 24px;
+}
+
+.ts-suite-delete-dialog__cancel {
+  margin: 0;
+  width: 100%;
+  padding: 0 16px;
+  min-height: 40px;
+  border: none;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #a8c7fa;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.ts-suite-delete-dialog__cancel:hover {
+  background: rgba(168, 199, 250, 0.12);
+}
+
+.ts-suite-delete-dialog__confirm {
+  margin: 0;
+  width: 100%;
+  padding: 0 16px;
+  height: 40px;
+  border: none;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #690005;
+  background: #ffb4ab;
+  cursor: pointer;
+  transition:
+    opacity 0.15s ease,
+    background 0.15s ease;
+}
+
+.ts-suite-delete-dialog__confirm:hover:not(:disabled) {
+  background: #ffc8c2;
+}
+
+.ts-suite-delete-dialog__confirm:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.ts-suite-delete-fade-enter-active,
+.ts-suite-delete-fade-leave-active {
+  transition: opacity 150ms ease;
+}
+
+.ts-suite-delete-fade-enter-active .ts-suite-delete-dialog,
+.ts-suite-delete-fade-leave-active .ts-suite-delete-dialog {
+  transition:
+    transform 150ms ease,
+    opacity 150ms ease;
+}
+
+.ts-suite-delete-fade-enter-from,
+.ts-suite-delete-fade-leave-to {
+  opacity: 0;
+}
+
+.ts-suite-delete-fade-enter-from .ts-suite-delete-dialog,
+.ts-suite-delete-fade-leave-to .ts-suite-delete-dialog {
+  transform: scale(0.95);
+  opacity: 0;
 }
 </style>
