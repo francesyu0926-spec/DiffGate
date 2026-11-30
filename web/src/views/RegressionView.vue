@@ -45,10 +45,12 @@ type FilterOption = { title: string; value: string | null; branch?: string | nul
 const repoGateStats = ref<RepoGateStat[]>([])
 const filterMenuProps = {
   rounded: 'lg',
-  elevation: 8,
+  elevation: 0,
   contentClass: 'regression-filter-menu',
-  minWidth: 240,
-  maxWidth: 320,
+  minWidth: 148,
+  location: 'bottom start' as const,
+  offset: 6,
+  scrollStrategy: 'reposition' as const,
 } as const
 
 /** v-select 会向 itemProps 注入 title，与自定义 title 并存会导致菜单项文字重复 */
@@ -480,12 +482,63 @@ const passKpi = computed(() => {
   }
 })
 
-const gateOptions: FilterOption[] = [
+type GateFilterOption = FilterOption & { dotColor?: string }
+
+const gateOptions: GateFilterOption[] = [
   { title: '全部状态', value: null },
-  { title: '通过', value: 'PASS' },
-  { title: '拦截', value: 'BLOCK' },
-  { title: '待测', value: 'PENDING' },
+  { title: '通过', value: 'PASS', dotColor: '#81C995' },
+  { title: '拦截', value: 'BLOCK', dotColor: '#FFB4AB' },
+  { title: '待测', value: 'PENDING', dotColor: '#FDE293' },
 ]
+
+const gateFilterDotColor = computed(() => {
+  const hit = gateOptions.find((o) => o.value === gateFilter.value)
+  return hit?.dotColor
+})
+
+const batchCount = computed(() => batches.value.length)
+
+const batchListFilterActive = computed(
+  () => repoFilter.value != null || gateFilter.value != null,
+)
+
+const batchEmptyHeading = computed(() => {
+  if (!batchListFilterActive.value) return '暂无回归批次'
+  if (gateFilter.value) {
+    const label = gateOptions.find((o) => o.value === gateFilter.value)?.title ?? '当前'
+    return `未找到符合「${label}」状态的回归批次`
+  }
+  if (repoFilter.value) return `未找到仓库「${repoFilter.value}」下的回归批次`
+  return '未找到符合当前筛选条件的回归批次'
+})
+
+const batchEmptyHint = computed(() => {
+  if (batchListFilterActive.value) {
+    return '可重置筛选条件查看全部批次，或调整顶部仓库 / 状态筛选。'
+  }
+  return '完成 Diff 分析后，调度中心将下发匹配接口用例并回传覆盖率。'
+})
+
+const detailEmptyHint = computed(() => {
+  if (batches.value.length === 0) {
+    if (batchListFilterActive.value) {
+      return '当前筛选下无批次；可在左侧重置筛选或放宽条件。'
+    }
+    return '完成 Diff 分析并触发回归后，将在此展示批次执行详情。'
+  }
+  return '请在左侧选择回归批次'
+})
+
+const showDetailTabs = computed(() => batches.value.length > 0 && Boolean(selectedId.value))
+
+function resetBatchFilters() {
+  repoFilter.value = null
+  gateFilter.value = null
+}
+
+function goManualTriggerRegression() {
+  router.push('/repositories')
+}
 
 const kpiCards = computed(() => {
   const k = overview.value?.kpi
@@ -961,6 +1014,8 @@ watch(
           v-model="repoFilter"
           field-class="filter-select-repo"
           :gate-stats="repoGateStats"
+          :trigger-width="220"
+          :focus-expand-width="260"
         />
         <v-select
           v-model="gateFilter"
@@ -977,6 +1032,17 @@ watch(
           rounded="lg"
           prepend-inner-icon="mdi-shield-half-full"
         >
+          <template #selection="{ item }">
+            <span class="filter-gate-selection">
+              <span
+                v-if="gateFilterDotColor"
+                class="filter-gate-dot"
+                :style="{ backgroundColor: gateFilterDotColor }"
+                aria-hidden="true"
+              />
+              <span class="filter-gate-selection__label">{{ item?.title ?? '全部状态' }}</span>
+            </span>
+          </template>
           <template #item="{ props: itemProps, item }">
             <v-list-item
               v-bind="filterSelectItemProps(itemProps)"
@@ -986,12 +1052,19 @@ watch(
               rounded="lg"
               density="comfortable"
             >
+              <template v-if="item.raw.dotColor" #prepend>
+                <span
+                  class="filter-gate-dot filter-gate-dot--menu"
+                  :style="{ backgroundColor: item.raw.dotColor }"
+                  aria-hidden="true"
+                />
+              </template>
               <template #append>
                 <v-icon
                   v-if="gateFilter === item.raw.value"
                   icon="mdi-check"
                   size="18"
-                  color="#e8eaed"
+                  color="#E2E2E9"
                   class="filter-menu-item__check"
                 />
               </template>
@@ -1002,7 +1075,6 @@ watch(
           class="text-none btn-trigger-regression"
           variant="flat"
           rounded="lg"
-          color="#8ab4f8"
           prepend-icon="mdi-play-circle-outline"
           @click="router.push('/repositories')"
         >
@@ -1056,7 +1128,10 @@ watch(
     <v-row class="dashboard-grid master-detail-row">
       <v-col cols="12" lg="4" class="batch-col">
         <v-card class="m3-surface-card m3-elevated batch-panel h-100" rounded="xl" :border="false">
-          <v-card-title class="text-subtitle-1 font-weight-medium panel-title">回归执行批次</v-card-title>
+          <v-card-title class="text-subtitle-1 font-weight-medium panel-title panel-title--split">
+            <span class="panel-title__label">回归执行批次</span>
+            <span v-if="!loading" class="panel-count-badge" aria-label="批次数量">{{ batchCount }}</span>
+          </v-card-title>
           <v-card-text class="batch-list-wrap">
             <Md3LoadState
               v-if="loading"
@@ -1064,12 +1139,45 @@ watch(
               label="加载回归批次…"
               min-height="320px"
             />
-            <div v-else-if="!batches.length" class="batch-empty text-center py-10 px-4">
-              <v-icon icon="mdi-file-document-outline" size="48" color="secondary" class="mb-3" />
-              <div class="text-subtitle-1 font-weight-medium">暂无回归批次</div>
+            <div v-else-if="!batches.length" class="md3-panel-empty-shell batch-empty">
+              <span class="md3-panel-empty-icon" aria-hidden="true">
+                <v-icon icon="mdi-file-document-outline" size="26" color="#a8c7fa" />
+              </span>
+              <div class="text-subtitle-1 font-weight-medium">{{ batchEmptyHeading }}</div>
               <p class="text-body-2 text-medium-emphasis mt-2 batch-empty-tip">
-                完成 Diff 分析后，调度中心将下发匹配接口用例并回传覆盖率。
+                {{ batchEmptyHint }}
               </p>
+              <v-btn
+                v-if="batchListFilterActive"
+                class="text-none batch-empty-cta mt-4"
+                variant="tonal"
+                color="primary"
+                rounded="lg"
+                @click="resetBatchFilters"
+              >
+                重置筛选条件
+              </v-btn>
+              <template v-else>
+                <v-btn
+                  class="text-none batch-empty-cta mt-4"
+                  variant="tonal"
+                  color="primary"
+                  rounded="lg"
+                  prepend-icon="mdi-play-circle-outline"
+                  @click="goManualTriggerRegression"
+                >
+                  立即手动触发回归
+                </v-btn>
+                <v-btn
+                  class="text-none batch-empty-link mt-2"
+                  variant="text"
+                  color="primary"
+                  size="small"
+                  @click="router.push('/analysis')"
+                >
+                  前往新建分析 ↗
+                </v-btn>
+              </template>
             </div>
             <div v-else class="batch-list">
               <button
@@ -1117,9 +1225,10 @@ watch(
           :border="false"
         >
           <Md3LoadState v-if="detailLoading" mode="linear" label="加载中" class="detail-panel-top-progress" />
-          <div class="detail-head">
+          <div class="detail-head panel-head-divider">
             <h3 class="detail-head-title">批次执行详情</h3>
             <v-btn-toggle
+              v-if="showDetailTabs"
               v-model="detailTab"
               mandatory
               density="comfortable"
@@ -1135,9 +1244,26 @@ watch(
             class="detail-body"
             :class="{ 'detail-body--sparse': detailIsSparse && detailTab === 'cases' }"
           >
-            <div v-if="!selectedId && !loading" class="detail-empty text-center py-12 px-4">
-              <v-icon icon="mdi-cursor-default-click-outline" size="40" color="#5f6368" class="mb-3" />
-              <p class="text-body-2 text-medium-emphasis mb-0">请在左侧选择回归批次</p>
+            <div v-if="!showDetailTabs && !loading" class="md3-panel-empty-shell detail-empty">
+              <span class="md3-panel-empty-icon" aria-hidden="true">
+                <v-icon
+                  :icon="batches.length === 0 ? 'mdi-file-document-outline' : 'mdi-cursor-default-click-outline'"
+                  size="26"
+                  color="#a8c7fa"
+                />
+              </span>
+              <p class="text-body-2 text-medium-emphasis mb-0">{{ detailEmptyHint }}</p>
+              <v-btn
+                v-if="batches.length === 0 && batchListFilterActive"
+                class="text-none mt-4"
+                variant="tonal"
+                color="primary"
+                rounded="lg"
+                size="small"
+                @click="resetBatchFilters"
+              >
+                重置筛选条件
+              </v-btn>
             </div>
             <Md3LoadState
               v-else-if="detailLoading"
@@ -2032,6 +2158,69 @@ watch(
 .master-detail-row .batch-panel :deep(.v-card-title.panel-title) {
   padding: 20px 22px 12px !important;
 }
+.panel-title--split {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  margin-bottom: 0;
+}
+.panel-title__label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.panel-count-badge {
+  flex-shrink: 0;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 22px;
+  text-align: center;
+  color: rgba(226, 226, 233, 0.75);
+  background: rgba(255, 255, 255, 0.08);
+  font-variant-numeric: tabular-nums;
+}
+.panel-head-divider {
+  padding-bottom: 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.md3-panel-empty-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  flex: 1 1 auto;
+  text-align: center;
+  padding: 24px 20px;
+  width: 100%;
+}
+.md3-panel-empty-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(168, 199, 250, 0.08);
+  margin-bottom: 12px;
+}
+.batch-empty-cta {
+  background: rgba(168, 199, 250, 0.16) !important;
+  color: #a8c7fa !important;
+}
+.batch-empty-link {
+  color: #a8c7fa !important;
+  opacity: 0.88;
+  letter-spacing: 0;
+}
+.detail-empty.md3-panel-empty-shell {
+  min-height: 280px;
+}
 .regression-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -2050,7 +2239,7 @@ watch(
 .regression-filters {
   justify-self: end;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: nowrap;
   max-width: 100%;
 }
@@ -2065,43 +2254,82 @@ watch(
   }
 }
 .regression-filters :deep(.repo-autocomplete.filter-select-repo) {
-  width: 280px !important;
-  min-width: 280px !important;
-  max-width: 280px !important;
-  flex: 0 0 280px;
+  flex: 0 0 auto;
+  max-width: 240px;
 }
 .filter-gate {
-  width: 130px;
-  min-width: 130px;
-  max-width: 130px;
-  flex: 0 0 130px;
+  min-width: 132px;
+  width: auto;
+  flex: 0 0 auto;
+  max-width: none;
 }
-.regression-filters :deep(.repo-autocomplete.filter-select-repo .v-field__input),
-.filter-gate :deep(.v-field__input) {
+.filter-gate-selection {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.filter-gate-selection__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.filter-gate-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.filter-gate-dot--menu {
+  margin-inline-end: 4px;
+}
+.regression-filters :deep(.repo-autocomplete.filter-select-repo:not(.repo-autocomplete--focused) .v-field__input) {
+  overflow: visible;
+}
+.regression-filters :deep(.repo-autocomplete.filter-select-repo.repo-autocomplete--focused .v-field__input),
+.filter-gate :deep(.v-field__input),
+.filter-gate :deep(.v-select__selection) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.btn-trigger-regression :deep(.v-btn__prepend .v-icon) {
+  color: #062e6f !important;
+}
 .btn-trigger-regression {
   min-height: 40px !important;
   height: 40px;
-  padding-inline: 18px !important;
-  color: #fff !important;
+  padding-inline: 20px !important;
+  background: #a8c7fa !important;
+  color: #062e6f !important;
   font-weight: 600;
   letter-spacing: 0.01em;
-  box-shadow: 0 2px 12px rgba(138, 180, 248, 0.32);
+  border-radius: 12px !important;
+  box-shadow: none;
 }
 .btn-trigger-regression:hover {
-  box-shadow: 0 4px 18px rgba(138, 180, 248, 0.42);
+  background: #b8d0fb !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
 }
 .regression-filters :deep(.repo-autocomplete.filter-select-repo .v-field),
 .regression-filters :deep(.filter-gate .v-field) {
   min-height: 40px;
   height: 40px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #1e2129 !important;
   font-size: 13px;
-  border-radius: 10px;
+  border-radius: 12px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.regression-filters :deep(.repo-autocomplete.filter-select-repo .v-field:hover:not(.v-field--focused)),
+.regression-filters :deep(.filter-gate .v-field:hover:not(.v-field--focused)) {
+  background: #252830 !important;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.regression-filters :deep(.repo-autocomplete.filter-select-repo .v-field--focused) {
+  background: #23262e !important;
+  border: 1.5px solid #a8c7fa !important;
 }
 .regression-filters :deep(.v-field__outline) {
   opacity: 0 !important;
@@ -2200,9 +2428,9 @@ watch(
   padding-bottom: 28px !important;
 }
 .batch-empty-tip {
-  max-width: 300px;
+  max-width: 320px;
   margin-inline: auto;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 .batch-list {
   display: flex;
@@ -3316,14 +3544,15 @@ watch(
 
 <style>
 .regression-filter-menu {
-  border: 1px solid #3a3f47 !important;
-  border-radius: 8px !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5) !important;
-  background: #282c34 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65) !important;
+  background: #252830 !important;
   color-scheme: dark;
+  margin-top: 0 !important;
 }
 .regression-filter-menu .v-list {
-  background: #282c34;
+  background: #252830;
   padding: 6px 4px;
 }
 .regression-filter-menu .filter-menu-item {
@@ -3363,11 +3592,11 @@ watch(
 .regression-filter-menu .filter-menu-item--selected,
 .regression-filter-menu .filter-menu-item--selected:hover,
 .regression-filter-menu .filter-menu-item--selected.v-list-item--active {
-  background: rgba(59, 130, 246, 0.15) !important;
+  background: rgba(168, 199, 250, 0.14) !important;
 }
 .regression-filter-menu .filter-menu-item--selected .v-list-item-title,
 .regression-filter-menu .filter-menu-item--selected .v-list-item-subtitle {
-  color: #ffffff;
+  color: #e2e2e9;
 }
 .regression-filter-menu .filter-menu-item .v-list-item__append {
   width: 28px;

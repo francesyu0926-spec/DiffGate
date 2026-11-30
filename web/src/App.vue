@@ -35,6 +35,17 @@ const userRoleLabel = computed(() => authSession.value?.role_label || authSessio
 
 const isLoginRoute = computed(() => route.name === 'login' || Boolean(route.meta.public))
 
+/** 表单创建/编辑页弱化顶栏「新建分析」，避免与页底主按钮抢焦点 */
+const isFormWorkspaceRoute = computed(() => {
+  const n = route.name
+  return (
+    n === 'repository-create' ||
+    n === 'repository-edit' ||
+    n === 'test-suite-create' ||
+    n === 'test-suite-edit'
+  )
+})
+
 const API_START_CMD = '.\\scripts\\run_api.ps1'
 const showDevStartHint = import.meta.env.DEV
 provide('openWebhookHelp', () => {
@@ -50,6 +61,11 @@ const engineStatusShort = computed(() => {
   if (!st?.db_online) return 'Staging · 数据库连接异常'
   const ast = st.ast_engine === 'online' ? '引擎就绪' : '引擎异常'
   return `Staging · ${ast}`
+})
+
+const engineStatusTriggerLabel = computed(() => {
+  const base = engineStatusShort.value
+  return showDevStartHint ? `${base} · 本地调试` : base
 })
 
 const engineStatusPanel = computed(() => {
@@ -218,7 +234,7 @@ onUnmounted(() => {
     <router-view v-if="isLoginRoute" />
 
     <template v-else>
-    <v-app-bar flat color="surface" height="56" class="app-bar app-bar--md3-dark">
+    <v-app-bar flat color="surface" height="56" class="app-bar app-bar--md3-dark app-bar--sticky-glass">
       <div class="shell bar-track d-flex align-center">
         <div class="brand d-flex align-center" @click="router.push('/dashboard')">
           <v-avatar color="primary" size="32" class="brand-mark">
@@ -269,7 +285,7 @@ onUnmounted(() => {
             v-if="mdAndUp"
             location="bottom end"
             :close-on-content-click="false"
-            offset="10"
+            offset="6"
             content-class="engine-status-menu"
           >
             <template #activator="{ props: menuProps }">
@@ -280,13 +296,30 @@ onUnmounted(() => {
                 aria-label="查看服务状态"
               >
                 <span class="status-dot" :class="statusDotOn ? 'status-dot--on' : 'status-dot--off'" />
-                <span class="engine-status-text">{{ engineStatusShort }}</span>
+                <span class="engine-status-text">{{ engineStatusTriggerLabel }}</span>
                 <v-icon icon="mdi-chevron-down" size="14" class="engine-status-caret" />
               </button>
             </template>
             <v-card class="engine-status-card" rounded="lg" elevation="0">
               <v-card-text class="engine-status-card__inner">
-                <div class="engine-status-card__title">{{ engineStatusPanel.title }}</div>
+                <div class="engine-status-card__head">
+                  <span class="engine-status-card__title">{{ engineStatusPanel.title }}</span>
+                  <button
+                    type="button"
+                    class="engine-status-card__refresh"
+                    :disabled="statusRefreshing"
+                    aria-label="刷新服务状态"
+                    title="刷新服务状态"
+                    @click="refreshStatus"
+                  >
+                    <v-icon
+                      icon="mdi-refresh"
+                      size="16"
+                      :class="{ 'engine-status-card__refresh-icon--spin': statusRefreshing }"
+                    />
+                  </button>
+                </div>
+                <div class="engine-status-card__head-divider" aria-hidden="true" />
                 <div class="engine-status-card__row">
                   <v-icon
                     icon="mdi-circle"
@@ -356,6 +389,18 @@ onUnmounted(() => {
             </v-card>
           </v-menu>
           <v-btn
+            v-if="isFormWorkspaceRoute"
+            class="cta-new-analysis cta-new-analysis--tonal-icon"
+            icon="mdi-plus"
+            variant="text"
+            size="small"
+            rounded="pill"
+            aria-label="新建分析"
+            title="新建分析"
+            @click="newAnalysisOpen = true"
+          />
+          <v-btn
+            v-else
             class="text-none cta-new-analysis cta-new-analysis--ghost"
             color="primary"
             size="small"
@@ -484,11 +529,17 @@ onUnmounted(() => {
   line-height: 1.2;
 }
 .version-text {
-  font-size: 0.6875rem;
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 8px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.04em;
-  color: #777777;
-  margin-inline-start: 2px;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+  color: #9da1ae;
+  background: rgba(255, 255, 255, 0.08);
 }
 .brand-mark {
   align-self: center;
@@ -562,13 +613,47 @@ onUnmounted(() => {
   opacity: 0.85;
 }
 .engine-status-card__inner {
-  padding: 12px 16px !important;
+  padding: 14px 16px 12px !important;
+}
+.engine-status-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 .engine-status-card__title {
   font-size: 13px;
   font-weight: 600;
   color: #e8eaed;
-  margin-bottom: 10px;
+  margin: 0;
+}
+.engine-status-card__refresh {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  color: #a8c7fa;
+  background: rgba(168, 199, 250, 0.1);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.engine-status-card__refresh:hover:not(:disabled) {
+  background: rgba(168, 199, 250, 0.18);
+}
+.engine-status-card__refresh:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.engine-status-card__head-divider {
+  height: 1px;
+  margin: 0 0 8px;
+  background: rgba(255, 255, 255, 0.06);
 }
 .engine-status-card__row {
   display: flex;
@@ -583,10 +668,10 @@ onUnmounted(() => {
 }
 .engine-status-card__label {
   flex: 0 0 4.5rem;
-  color: rgba(255, 255, 255, 0.55);
+  color: #9da1ae;
 }
 .engine-status-card__value {
-  color: rgba(255, 255, 255, 0.9);
+  color: #e2e2e9;
   text-align: right;
   flex: 1 1 auto;
 }
@@ -667,6 +752,22 @@ onUnmounted(() => {
 .cta-new-analysis :deep(.v-btn__prepend .v-icon) {
   font-size: 18px;
 }
+.cta-new-analysis--tonal-icon {
+  width: 36px !important;
+  min-width: 36px !important;
+  height: 36px !important;
+  color: #a8c7fa !important;
+  background: rgba(168, 199, 250, 0.12) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.cta-new-analysis--tonal-icon:hover {
+  background: rgba(168, 199, 250, 0.2) !important;
+}
+.cta-new-analysis--tonal-icon :deep(.v-btn__overlay),
+.cta-new-analysis--tonal-icon :deep(.v-btn__underlay) {
+  opacity: 0 !important;
+}
 .help-btn {
   opacity: 0.88;
 }
@@ -704,47 +805,65 @@ onUnmounted(() => {
 <!-- 勿在 scoped 里写 :global(.v-theme--*) .child，会被错误编译为仅 .v-theme--* 并污染整页 v-app -->
 <style lang="css">
 .v-theme--darkMonochrome .nav-tab {
-  color: #b0b4bb !important;
+  color: #b8bcc8 !important;
+  opacity: 1 !important;
+  border-radius: 999px !important;
+  padding-inline: 12px !important;
 }
-.v-theme--darkMonochrome .nav-tab {
-  color: #777777 !important;
+.v-theme--darkMonochrome .nav-tab .v-icon {
+  color: #b8bcc8 !important;
+  opacity: 0.92;
 }
 .v-theme--darkMonochrome .nav-tab:hover {
-  color: #ffffff !important;
+  color: #b8bcc8 !important;
+  background: rgba(255, 255, 255, 0.06) !important;
 }
 .v-theme--darkMonochrome .nav-tab--active {
-  color: #ffffff !important;
-  background: transparent !important;
+  color: #a8c7fa !important;
+  background: rgba(168, 199, 250, 0.12) !important;
 }
 .v-theme--darkMonochrome .nav-tab--active .v-icon {
-  color: #8ab4f8 !important;
+  color: #a8c7fa !important;
 }
 .v-theme--darkMonochrome .nav-tab--active::after {
-  content: '';
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 6px;
-  height: 2px;
-  border-radius: 1px;
-  background: #8ab4f8;
-  pointer-events: none;
+  display: none;
 }
-.v-theme--darkMonochrome .app-bar--md3-dark {
-  background: #151515 !important;
-  border-bottom: 1px solid #2a2a2a !important;
+.v-theme--darkMonochrome .app-bar--md3-dark.app-bar--sticky-glass {
+  position: sticky;
+  top: 0;
+  z-index: 1004;
+  background: rgba(17, 19, 24, 0.85) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
   box-shadow: none !important;
 }
 .engine-status-menu {
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-radius: 8px !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5) !important;
-  background: #2c2c2c !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65) !important;
+  background: #252830 !important;
   overflow: hidden;
 }
 .engine-status-menu .engine-status-card {
-  background: #2c2c2c !important;
-  min-width: 260px;
+  background: #252830 !important;
+  min-width: 280px;
+}
+.engine-status-card__refresh-icon--spin {
+  animation: engine-status-refresh-spin 0.8s linear infinite;
+}
+@keyframes engine-status-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.v-theme--darkMonochrome .v-btn.cta-new-analysis.cta-new-analysis--tonal-icon {
+  color: #a8c7fa !important;
+  background: rgba(168, 199, 250, 0.12) !important;
+  border: none !important;
+}
+.v-theme--darkMonochrome .v-btn.cta-new-analysis.cta-new-analysis--tonal-icon .v-icon {
+  color: #a8c7fa !important;
 }
 .user-menu-surface {
   border-radius: 8px !important;
