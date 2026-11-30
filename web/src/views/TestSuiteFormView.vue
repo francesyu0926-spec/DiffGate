@@ -216,10 +216,56 @@ const probeFailureMessage = computed(() => {
   return msg || '连通性探测失败，请检查地址、凭据与分支'
 })
 
-/** 新建 + Git 来源：需先探测成功方可创建 */
-const gitCreateBlocked = computed(
-  () => !editingId.value && form.value.source_type === 'git' && probeOk.value !== true,
-)
+function tsFieldFilled(v: string | null | undefined): boolean {
+  return String(v ?? '').trim().length > 0
+}
+
+function isSlugValid(slug: string): boolean {
+  const raw = slug.trim()
+  return raw.length > 0 && SLUG_PATTERN.test(raw)
+}
+
+/** 新建页：Git 来源必填项 + 探测成功 */
+const createGitFieldsReady = computed(() => {
+  if (form.value.source_type !== 'git') return true
+  if (gitRepoPick.value === 'custom') {
+    if (!tsFieldFilled(form.value.git_url)) return false
+  } else if (!tsFieldFilled(form.value.git_reuse_repository_id)) {
+    return false
+  }
+  if (!tsFieldFilled(form.value.git_branch)) return false
+  if (!tsFieldFilled(form.value.case_path)) return false
+  if (!form.value.framework) return false
+  if (probeOk.value !== true) return false
+  if (
+    gitRepoPick.value === 'custom' &&
+    gitCredentialChosen.value &&
+    gitCredentialMode.value === 'token' &&
+    !gitAccessToken.value.trim()
+  ) {
+    return false
+  }
+  if (
+    gitRepoPick.value === 'custom' &&
+    gitCredentialChosen.value &&
+    gitCredentialMode.value === 'ssh' &&
+    !gitSshKey.value.trim()
+  ) {
+    return false
+  }
+  return true
+})
+
+const createSubmitReady = computed(() => {
+  if (!isCreatePage.value) return true
+  if (submitLoading.value || pageLoading.value || probeLoading.value) return false
+  if (!tsFieldFilled(form.value.name)) return false
+  if (!isSlugValid(form.value.slug)) return false
+  if (form.value.source_type === 'webhook' && !tsFieldFilled(form.value.trigger_webhook_url)) {
+    return false
+  }
+  return createGitFieldsReady.value
+})
 
 const frameworkOptions: { value: TestSuiteFramework; title: string }[] = [
   { value: 'yaml', title: 'YAML 标准声明' },
@@ -1172,7 +1218,9 @@ onMounted(() => {
                 helper-text="Git URL / 本地路径；支持 GitLab、GitHub 等 HTTPS/SSH"
                 @blur="onGitUrlBlur"
               >
-                <template #label>测试仓库地址</template>
+                <template #label>
+                  测试仓库地址 <span class="dg-form-required required-star" aria-hidden="true">*</span>
+                </template>
                 <template #append>
                   <button
                     type="button"
@@ -1209,13 +1257,17 @@ onMounted(() => {
                 id="ts-form-git-reuse"
                 v-model="reuseRepoFieldModel"
                 :label-above="!isCreatePage"
-                label="复用业务仓库"
+                :label="isCreatePage ? '' : '复用业务仓库'"
                 :options="linkedRepoSelectOptions"
                 searchable
                 clearable
                 :menu-surface-class="isCreatePage ? 'md-field-select-menu--md3-create' : ''"
                 :disabled="reposLoading"
-              />
+              >
+                <template v-if="isCreatePage" #label>
+                  复用业务仓库 <span class="dg-form-required required-star" aria-hidden="true">*</span>
+                </template>
+              </OutlinedSelect>
             </div>
             <p v-if="gitRepoPick === 'custom' && cloneUrlHint" class="ts-form-hint ts-form-hint--parse">
               {{ cloneUrlHint }}
@@ -1227,7 +1279,7 @@ onMounted(() => {
                     id="ts-form-git-branch"
                     v-model="form.git_branch"
                     :label-above="!isCreatePage"
-                    label="目标分支"
+                    :label="isCreatePage ? '' : '目标分支'"
                     placeholder="例如 main"
                     :options="gitBranchSelectOptions"
                     searchable
@@ -1237,6 +1289,9 @@ onMounted(() => {
                     :disabled="gitBranchesLoading"
                     :helper-text="isCreatePage ? undefined : gitBranchesHint || undefined"
                   >
+                    <template v-if="isCreatePage" #label>
+                      目标分支 <span class="dg-form-required required-star" aria-hidden="true">*</span>
+                    </template>
                     <template v-if="isCreatePage" #empty>
                       暂无分支缓存，点击右侧刷新拉取或直接输入
                     </template>
@@ -1289,7 +1344,9 @@ onMounted(() => {
                   placeholder="cases/"
                   helper-text="例如 cases/"
                 >
-                  <template #label>用例扫描目录</template>
+                  <template #label>
+                    用例扫描目录 <span class="dg-form-required required-star" aria-hidden="true">*</span>
+                  </template>
                 </Md3FilledTextField>
                 <OutlinedInput
                   v-else
@@ -1316,12 +1373,15 @@ onMounted(() => {
                   id="ts-form-framework"
                   v-model="frameworkFieldModel"
                   :label-above="!isCreatePage"
-                  label="测试框架类型"
+                  :label="isCreatePage ? '' : '测试框架类型'"
                   :options="frameworkSelectOptions"
                   searchable
                   clearable
                   :menu-surface-class="isCreatePage ? 'md-field-select-menu--md3-create' : ''"
                 >
+                  <template v-if="isCreatePage" #label>
+                    测试框架类型 <span class="dg-form-required required-star" aria-hidden="true">*</span>
+                  </template>
                   <template v-if="isCreatePage" #option="{ option }">
                     <div class="ts-framework-opt">
                       <span class="ts-framework-opt__chip" aria-hidden="true">{{ frameworkChip(option.value) }}</span>
@@ -1462,7 +1522,9 @@ onMounted(() => {
                 mono
                 placeholder="https://ci.example.com/hooks/diffgate"
               >
-                <template #label>调度触发 Webhook URL</template>
+                <template #label>
+                  调度触发 Webhook URL <span class="dg-form-required required-star" aria-hidden="true">*</span>
+                </template>
                 <template #append>
                   <button
                     v-if="!triggerWebhookUrlFilled"
@@ -1631,12 +1693,17 @@ onMounted(() => {
             <OutlinedPasswordInput
               id="ts-form-git-token"
               v-model="gitAccessToken"
-              label-above
-              label="访问令牌 (PAT / Deploy Token)"
+              :label-above="!isCreatePage"
+              :label="isCreatePage ? '' : '访问令牌 (PAT / Deploy Token)'"
               control-class="md-field-control--mono"
               allow-paste
               :helper-text="gitTokenHelper"
-            />
+            >
+              <template v-if="isCreatePage" #label>
+                访问令牌 (PAT / Deploy Token)
+                <span class="dg-form-required required-star" aria-hidden="true">*</span>
+              </template>
+            </OutlinedPasswordInput>
           </div>
           <div
             v-else
@@ -1645,14 +1712,18 @@ onMounted(() => {
             <OutlinedTextarea
               id="ts-form-git-ssh"
               v-model="gitSshKey"
-              label-above
-              label="SSH 私钥内容"
+              :label-above="!isCreatePage"
+              :label="isCreatePage ? '' : 'SSH 私钥内容'"
               :rows="5"
               allow-file-import
               accept-file-types=".pem,.key,.pub,text/plain"
               control-class="md-field-control--mono"
               :helper-text="gitSshHelper"
-            />
+            >
+              <template v-if="isCreatePage" #label>
+                SSH 私钥内容 <span class="dg-form-required required-star" aria-hidden="true">*</span>
+              </template>
+            </OutlinedTextarea>
           </div>
         </div>
         <p v-else-if="gitRepoPick === 'reuse' && !isCreatePage" class="ts-auth-reuse-hint">
@@ -1748,7 +1819,8 @@ onMounted(() => {
           <button
             type="button"
             class="ts-primary-btn"
-            :disabled="pageLoading || gitCreateBlocked || submitLoading"
+            :disabled="isCreatePage ? !createSubmitReady : pageLoading || submitLoading"
+            :title="isCreatePage && !createSubmitReady ? '请补全带 * 的必填项后再创建' : undefined"
             @click="submit"
           >
             {{ submitLoading ? '提交中…' : headerSaveLabel }}

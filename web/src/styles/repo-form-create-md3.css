@@ -1,12 +1,12 @@
 /**
- * 仅「添加仓库」：MD3 深色 Tonal + 840dp 布局（编辑页仍用 dg-outlined-form-page）
+ * 仅「添加仓库」：MD3 深色 Tonal + 1000px 居中布局（编辑页仍用 dg-outlined-form-page）
  */
 .repo-form-page.repo-form-page--v2.repo-form-page--create {
   width: 100%;
-  max-width: var(--repo-md3-form-max, 840px) !important;
+  max-width: var(--repo-md3-form-max, 1000px) !important;
   margin-left: auto !important;
   margin-right: auto !important;
-  padding-inline: 32px;
+  padding-inline: 24px;
   box-sizing: border-box;
 }
 
@@ -24,7 +24,10 @@
   --repo-md3-body: #c4c6d0;
   --repo-md3-placeholder: #8e9099;
   --repo-md3-error: #ffb4ab;
-  --repo-md3-form-max: 840px;
+  --repo-md3-form-max: 1000px;
+  --repo-md3-caption-fs: 11px;
+  --repo-md3-caption-lh: 1.4;
+  --repo-md3-caption-color: rgba(255, 255, 255, 0.36);
 
   max-width: var(--repo-md3-form-max);
   margin-inline: auto;
@@ -98,6 +101,88 @@
 .repo-form-page--create .dg-form-grid-2--pair {
   gap: 16px;
   margin-bottom: 16px;
+}
+
+/* 名称 35% + Clone URL 65% */
+.repo-form-page--create .dg-form-grid-2.dg-form-grid-2--pair.repo-form-grid-name-clone--create {
+  grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
+  gap: 16px;
+  margin-bottom: 16px;
+  align-items: start;
+}
+
+/* 扫描联动：源码根目录 + 关联用例集 两列 */
+.repo-form-page--create .repo-scan-link-row--create {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+  align-items: start;
+}
+
+.repo-form-page--create .repo-scan-link-row--create .dg-form-item {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.repo-form-page--create .repo-scan-link-row--create .dg-form-suite-meta {
+  margin-top: 4px;
+}
+
+.repo-form-page--create .repo-scan-linked-row--create {
+  margin-bottom: 16px;
+}
+
+@media (max-width: 900px) {
+  .repo-form-page--create .repo-form-grid-name-clone--create {
+    grid-template-columns: 1fr;
+  }
+
+  .repo-form-page--create .repo-scan-link-row--create {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 辅助说明：与「目前未选择用例集」一致 */
+.repo-form-page--create .md3-filled__helper:not(.md3-filled__helper--error),
+.repo-form-page--create .md-field-helper,
+.repo-form-page--create .dg-form-hint:not(.dg-form-hint--success),
+.repo-form-page--create .repo-repo-type-hint,
+.repo-form-page--create .repo-linked-field-hint,
+.repo-form-page--create .repo-advanced-subcard__hint,
+.repo-form-page--create .repo-glob-hint,
+.repo-form-page--create .dg-glob-hint,
+.repo-form-page--create .repo-risk-rules-block .repo-glob-hint,
+.repo-form-page--create .repo-risk-rules-block .dg-glob-hint {
+  margin: 4px 0 0;
+  padding: 0;
+  font-size: var(--repo-md3-caption-fs);
+  line-height: var(--repo-md3-caption-lh);
+  font-weight: 400;
+  color: var(--repo-md3-caption-color);
+  text-align: left;
+}
+
+.repo-form-page--create .dg-form-suite-meta--hint-only .dg-form-hint {
+  margin: 0;
+  font-size: var(--repo-md3-caption-fs);
+  line-height: var(--repo-md3-caption-lh);
+  color: var(--repo-md3-caption-color);
+}
+
+.repo-form-page--create .md3-filled__footer--textarea .md3-filled__counter {
+  font-size: var(--repo-md3-caption-fs);
+  line-height: var(--repo-md3-caption-lh);
+  color: var(--repo-md3-caption-color);
+}
+
+/* 必填星标（MD3 浮动标签） */
+.repo-form-page--create .md3-filled__label .required-star,
+.repo-form-page--create .md-field-label .required-star,
+.repo-form-page--create .md-field-label-above .required-star {
+  color: #ffb4ab;
+  margin-left: 2px;
+  font-weight: 500;
 }
 
 /* MD3 Filled text */
@@ -206,13 +291,6 @@
   transform: translateY(-50%);
 }
 
-.repo-form-page--create .md3-filled__helper {
-  margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--repo-md3-body);
-}
-
 .repo-form-page--create .repo-md3-paste-btn,
 .repo-form-page--create .repo-md3-branch-icon {
   display: flex;
@@ -317,11 +395,47 @@
 }
 
 .repo-form-page--create .md-field-select-menu--md3-create {
+  z-index: 5000 !important;
   border: 1px solid #3c4049 !important;
   border-radius: 8px !important;
-  background: #191c22 !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important;
+  background: #282b34 !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65) !important;
   margin-top: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  opacity: 1 !important;
+}
+
+.repo-form-page--create .md-field-select-menu--md3-create .md-field-select-empty {
+  padding: 0;
+}
+
+.repo-form-page--create .md-field-select-menu--md3-create .repo-linked-menu-empty--compact {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 64px;
+  max-height: 72px;
+  padding: 0 16px;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.repo-form-page--create .md-field-select-menu--md3-create .repo-linked-menu-empty--compact .repo-linked-menu-empty__icon {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.repo-form-page--create .md-field-select-menu--md3-create .repo-linked-menu-empty__line {
+  font-size: 13px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.repo-form-page--create .repo-linked-field-hint {
+  padding-inline: 4px;
 }
 
 .repo-form-page--create .md-field-select-menu--md3-create .md-field-select-options {
@@ -411,14 +525,6 @@
   align-items: stretch;
   gap: 12px;
   width: 100%;
-}
-
-.repo-form-page--create .repo-repo-type-hint {
-  margin: 6px 0 0;
-  padding: 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--repo-md3-body);
 }
 
 .repo-form-page--create .repo-repo-type-block--create-md3 .md-field-select.md-field--open .md-field-select-trigger {
@@ -720,13 +826,6 @@
   border-top: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-.repo-form-page--create .repo-advanced-subcard__hint {
-  margin: 12px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--repo-md3-body);
-}
-
 /* 门禁阈值三列 56dp */
 .repo-form-page--create .repo-md3-threshold-grid {
   display: grid;
@@ -1001,7 +1100,7 @@
   right: 0;
   bottom: 0;
   z-index: 25;
-  padding: 16px 24px;
+  padding: 16px 0;
   background: rgba(17, 19, 24, 0.88);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -1013,6 +1112,8 @@
   max-width: var(--repo-md3-form-max);
   margin: 0 auto;
   width: 100%;
+  padding-inline: 24px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1255,8 +1356,5 @@
 
 .repo-form-page--create .md3-filled__footer--textarea .md3-filled__counter {
   flex-shrink: 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: #8e9099;
   text-align: right;
 }

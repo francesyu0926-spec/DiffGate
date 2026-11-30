@@ -638,6 +638,11 @@ const linkedRepoSelectOptions = computed((): OutlinedSelectOption[] =>
   })),
 )
 
+const linkedReposLoading = ref(false)
+const linkedReposCatalogEmpty = computed(
+  () => !linkedReposLoading.value && linkedRepoSelectOptions.value.length === 0,
+)
+
 const notifyPolicySelectOptions = computed((): OutlinedSelectOption[] =>
   notifyPolicyItemsWhenWebhook.value.map((i) => ({
     value: i.value,
@@ -675,6 +680,30 @@ function validateRepoCoreFields(): boolean {
   }
   return true
 }
+
+function repoFieldFilled(v: string | null | undefined): boolean {
+  return String(v ?? '').trim().length > 0
+}
+
+/** 添加仓库：全部必填项齐备后方可保存 */
+const createRepoTypeReady = computed(() => {
+  if (repoForm.value.repo_type !== AUTO_REPO_TYPE) return true
+  return Boolean(lastDetect.value?.repo_type)
+})
+
+const createSubmitReady = computed(() => {
+  if (!isCreatePage.value) return true
+  if (submitLoading.value || detectLoading.value) return false
+  const f = repoForm.value
+  if (!repoFieldFilled(f.full_name)) return false
+  if (!repoFieldFilled(f.clone_url)) return false
+  if (!repoFieldFilled(f.default_branch)) return false
+  if (!repoFieldFilled(f.scan_root)) return false
+  if (!createRepoTypeReady.value) return false
+  if (f.auth_method === 'ssh' && !sshPrivateKey.value.trim()) return false
+  if (f.auth_method === 'token' && !accessToken.value.trim()) return false
+  return true
+})
 
 function openCreate() {
   editingId.value = null
@@ -952,17 +981,25 @@ function goTestSuitesAdmin() {
   void router.push({ path: '/test-suites' })
 }
 
-onActivated(() => {
-  void loadTestSuiteOptions()
-})
-
-onMounted(async () => {
-  await loadTestSuiteOptions()
+async function loadLinkedRepoOptions() {
+  linkedReposLoading.value = true
   try {
     linkedRepoRows.value = await fetchRepositories()
   } catch {
     linkedRepoRows.value = []
+  } finally {
+    linkedReposLoading.value = false
   }
+}
+
+onActivated(() => {
+  void loadTestSuiteOptions()
+  void loadLinkedRepoOptions()
+})
+
+onMounted(async () => {
+  await loadTestSuiteOptions()
+  await loadLinkedRepoOptions()
   try {
     const meta = await fetchRepoTypeOptions()
     repoTypeItems.value = [
@@ -1087,18 +1124,24 @@ onMounted(async () => {
               v-model="repoForm.auth_method"
               :label-above="!isCreatePage"
               :menu-surface-class="isCreatePage ? md3SelectMenuClass : ''"
-              label="认证方式"
+              :label="isCreatePage ? '' : '认证方式'"
               :options="authSelectOptions"
-            />
+            >
+              <template v-if="isCreatePage" #label>
+                认证方式 <span class="dg-form-required required-star" aria-hidden="true">*</span>
+              </template>
+            </OutlinedSelect>
           </div>
           <div class="dg-form-item form-group md-field-item">
             <Md3FilledTextField
               v-if="isCreatePage"
               id="repo-form-branch"
               v-model="repoForm.default_branch"
-              label="默认分支"
               mono
             >
+              <template #label>
+                默认分支 <span class="dg-form-required required-star" aria-hidden="true">*</span>
+              </template>
               <template #append>
                 <span class="repo-md3-branch-icon" aria-hidden="true">
                   <v-icon icon="mdi-source-branch" size="20" />
@@ -1116,7 +1159,10 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div class="dg-form-grid-2 dg-form-grid-2--pair">
+        <div
+          class="dg-form-grid-2 dg-form-grid-2--pair"
+          :class="{ 'repo-form-grid-name-clone--create': isCreatePage }"
+        >
           <div class="dg-form-item form-group md-field-item">
             <Md3FilledTextField
               v-if="isCreatePage"
@@ -1147,7 +1193,6 @@ onMounted(async () => {
               v-model="repoForm.clone_url"
               mono
               :placeholder="isLocalProvider ? '' : 'https://gitlab.com'"
-              :helper-text="cloneUrlPlaceholder"
               @blur="onCloneUrlBlur"
             >
               <template #label>
@@ -1219,10 +1264,14 @@ onMounted(async () => {
             id="repo-form-access-token"
             v-model="accessToken"
             :label-above="!isCreatePage"
-            label="Access Token"
+            :label="isCreatePage ? '' : 'Access Token'"
             allow-paste
             :helper-text="accessTokenHelper"
-          />
+          >
+            <template v-if="isCreatePage" #label>
+              Access Token <span class="dg-form-required required-star" aria-hidden="true">*</span>
+            </template>
+          </OutlinedPasswordInput>
         </div>
         <div
           v-else-if="repoForm.auth_method === 'ssh'"
@@ -1233,13 +1282,17 @@ onMounted(async () => {
             id="repo-form-ssh-key"
             v-model="sshPrivateKey"
             :label-above="!isCreatePage"
-            label="SSH 私钥"
+            :label="isCreatePage ? '' : 'SSH 私钥'"
             :rows="6"
             allow-file-import
             accept-file-types=".pem,.key,.pub,text/plain"
             control-class="md-field-control--mono"
             :helper-text="sshPrivateKeyHelper"
-          />
+          >
+            <template v-if="isCreatePage" #label>
+              SSH 私钥 <span class="dg-form-required required-star" aria-hidden="true">*</span>
+            </template>
+          </OutlinedTextarea>
         </div>
       </section>
 
@@ -1294,7 +1347,7 @@ onMounted(async () => {
                 v-model="repoForm.repo_type"
                 :label-above="!isCreatePage"
                 :menu-surface-class="isCreatePage ? md3SelectMenuClass : ''"
-                label="仓库类型"
+                :label="isCreatePage ? '' : '仓库类型'"
                 :options="repoTypeSelectOptions"
                 :disabled="detectLoading"
                 :loading="detectLoading"
@@ -1303,6 +1356,9 @@ onMounted(async () => {
                 class="repo-type-select-outlined"
                 @update:model-value="onRepoTypePicked"
               >
+                <template v-if="isCreatePage" #label>
+                  仓库类型 <span class="dg-form-required required-star" aria-hidden="true">*</span>
+                </template>
                 <template #selection>
                   <span class="repo-type-selection">
                     <v-icon
@@ -1396,24 +1452,24 @@ onMounted(async () => {
           </p>
         </div>
 
-        <div
-          v-if="isCreatePage"
-          class="dg-form-grid-2 dg-form-grid-2--pair repo-scan-link-row"
-        >
+        <div v-if="isCreatePage" class="repo-scan-link-row--create">
           <div class="dg-form-item form-group md-field-item repo-md3-filled-field">
             <OutlinedSelect
               id="repo-form-scan-root"
               v-model="repoForm.scan_root"
               :label-above="false"
               :menu-surface-class="md3SelectMenuClass"
-              label="源码根目录"
               :options="scanRootSelectOptions"
               searchable
               free-solo
               clearable
               smart-clear
               :helper-text="lastDetect ? undefined : scanRootPlaceholder"
-            />
+            >
+              <template #label>
+                源码根目录 <span class="dg-form-required required-star" aria-hidden="true">*</span>
+              </template>
+            </OutlinedSelect>
           </div>
           <div class="dg-form-item form-group md-field-item dg-form-suite-field repo-md3-filled-field">
             <OutlinedSelect
@@ -1474,6 +1530,42 @@ onMounted(async () => {
               </p>
             </div>
           </div>
+        </div>
+
+        <div
+          v-if="isCreatePage"
+          class="dg-form-item form-group md-field-item dg-form-item--full repo-md3-filled-field repo-scan-linked-row--create"
+        >
+          <OutlinedSelect
+            id="repo-form-linked"
+            v-model="repoForm.linked_repo_ids"
+            :label-above="false"
+            :menu-surface-class="md3SelectMenuClass"
+            :menu-checkboxes="true"
+            label="关联上下游仓库"
+            :options="linkedRepoSelectOptions"
+            multiple
+            searchable
+            clearable
+            placeholder=""
+            :loading="linkedReposLoading"
+            class="repo-form-linked-outlined"
+          >
+            <template #empty>
+              <div class="repo-linked-menu-empty repo-linked-menu-empty--compact">
+                <v-icon icon="mdi-source-branch" size="18" class="repo-linked-menu-empty__icon" aria-hidden="true" />
+                <span class="repo-linked-menu-empty__line">
+                  暂无其他可关联仓库；接入更多仓库后可在此建立联动
+                </span>
+              </div>
+            </template>
+          </OutlinedSelect>
+          <p
+            v-if="linkedReposCatalogEmpty"
+            class="repo-linked-field-hint dg-form-hint"
+          >
+            当前尚无其他已接入仓库
+          </p>
         </div>
 
         <template v-else>
@@ -1590,21 +1682,20 @@ onMounted(async () => {
         </div>
 
         <div
+          v-if="!isCreatePage"
           class="dg-form-item form-group md-field-item dg-form-item--full"
-          :class="{ 'repo-md3-filled-field': isCreatePage }"
         >
           <OutlinedSelect
             id="repo-form-linked"
             v-model="repoForm.linked_repo_ids"
-            :label-above="!isCreatePage"
-            :menu-surface-class="isCreatePage ? md3SelectMenuClass : ''"
-            :menu-checkboxes="isCreatePage"
+            label-above
+            :menu-checkboxes="false"
             label="关联上下游仓库"
             :options="linkedRepoSelectOptions"
             multiple
             searchable
             clearable
-            :placeholder="isCreatePage ? '' : '选择需要联动的上下游仓库（可选）'"
+            placeholder="选择需要联动的上下游仓库（可选）"
             class="repo-form-linked-outlined"
           >
             <template #empty>
@@ -2032,7 +2123,8 @@ onMounted(async () => {
             <button
               type="button"
               class="ts-primary-btn"
-              :disabled="submitLoading"
+              :disabled="!createSubmitReady"
+              :title="createSubmitReady ? undefined : '请补全带 * 的必填项后再保存'"
               @click="submit"
             >
               {{ submitButtonLabel }}
@@ -3458,6 +3550,17 @@ onMounted(async () => {
   color: rgba(255, 255, 255, 0.4);
   font-size: 13px;
   line-height: 1.45;
+}
+
+.repo-linked-menu-empty--compact {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 64px;
+  max-height: 72px;
+  padding: 0 16px;
+  text-align: left;
 }
 
 .repo-linked-menu-empty__icon {

@@ -16,6 +16,9 @@
   --ts-md3-placeholder: #8e9099;
   --ts-md3-error: #ffb4ab;
   --ts-md3-form-max: 840px;
+  --ts-md3-caption-fs: 11px;
+  --ts-md3-caption-lh: 1.4;
+  --ts-md3-caption-color: rgba(255, 255, 255, 0.36);
 
   max-width: var(--ts-md3-form-max);
   background: var(--ts-md3-bg) !important;
@@ -26,6 +29,54 @@
   border: none !important;
   border-radius: 0 !important;
   box-shadow: none !important;
+}
+
+/* 辅助说明：与添加仓库「目前未选择用例集」一致 */
+.ts-suite-form-page--create .md3-filled__helper:not(.md3-filled__helper--error),
+.ts-suite-form-page--create .md-field-helper,
+.ts-suite-form-page--create .dg-form-hint:not(.dg-form-hint--success),
+.ts-suite-form-page--create .ts-bind-repos-hint,
+.ts-suite-form-page--create .ts-enable-status-bar__hint,
+.ts-suite-form-page--create .ts-auth-reuse-hint,
+.ts-suite-form-page--create .ts-auth-reuse-hint--inset,
+.ts-suite-form-page--create .ts-suite-probe-callout__hint,
+.ts-suite-form-page--create .ts-suite-probe-callout__hint--inline,
+.ts-suite-form-page--create .ts-webhook-ping-hint,
+.ts-suite-form-page--create .ts-credential-inherit-hint,
+.ts-suite-form-page--create .ts-form-hint:not(.ts-form-hint--probe-error),
+.ts-suite-form-page--create .ts-git-branch-hint,
+.ts-suite-form-page--create .ts-field-meta {
+  margin: 4px 0 0;
+  padding: 0;
+  font-size: var(--ts-md3-caption-fs);
+  line-height: var(--ts-md3-caption-lh);
+  font-weight: 400;
+  color: var(--ts-md3-caption-color);
+  text-align: left;
+}
+
+.ts-suite-form-page--create .md-field-helper .ts-link-repos-mono,
+.ts-suite-form-page--create .ts-bind-repos-hint .ts-link-repos-mono,
+.ts-suite-form-page--create .md3-filled__helper .ts-link-repos-mono {
+  font-family: ui-monospace, Consolas, 'Courier New', monospace;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+.ts-suite-form-page--create .md3-filled__footer--textarea .md3-filled__counter,
+.ts-suite-form-page--create .md3-filled__counter {
+  font-size: var(--ts-md3-caption-fs);
+  line-height: var(--ts-md3-caption-lh);
+  color: var(--ts-md3-caption-color);
+}
+
+.ts-suite-form-page--create .md3-filled__label .required-star,
+.ts-suite-form-page--create .md-field-label .required-star,
+.ts-suite-form-page--create .md-field-label-above .required-star {
+  color: #ffb4ab;
+  margin-left: 2px;
+  font-weight: 500;
 }
 
 .ts-suite-form-page--create .repo-form-page__topbar {
@@ -118,11 +169,7 @@
 }
 
 .ts-suite-form-page--create .ts-field-meta {
-  margin: 4px 0 0;
-  font-size: 12px;
-  line-height: 1.4;
   text-align: right;
-  color: var(--ts-md3-body);
 }
 
 .ts-suite-form-page--create .ts-field-error {
@@ -469,13 +516,6 @@
   color: var(--ts-md3-title);
 }
 
-.ts-suite-form-page--create .ts-enable-status-bar__hint {
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.45;
-  color: var(--ts-md3-body);
-}
-
 .ts-suite-form-page--create .ts-enable-status-pill {
   display: inline-flex;
   align-items: center;
@@ -682,20 +722,16 @@
 
 .ts-suite-form-page--create .md3-filled__helper {
   flex: 1;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--ts-md3-body);
 }
 
 .ts-suite-form-page--create .md3-filled__helper--error {
   color: var(--ts-md3-error);
+  font-size: var(--ts-md3-caption-fs);
+  line-height: var(--ts-md3-caption-lh);
 }
 
 .ts-suite-form-page--create .md3-filled__counter {
   flex-shrink: 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--ts-md3-body);
   text-align: right;
 }
 
@@ -988,9 +1024,6 @@
 
 .ts-suite-form-page--create .ts-auth-reuse-hint--inset {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ts-md3-body);
 }
 
 .ts-suite-form-page--create .ts-suite-probe-callout--inset {
@@ -1018,9 +1051,6 @@
   margin: 0;
   flex: 1 1 12rem;
   min-width: 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--ts-md3-body);
 }
 
 .ts-suite-form-page--create .ts-suite-probe-callout--inset .ts-suite-probe-panel {
@@ -1135,9 +1165,6 @@
 .ts-suite-form-page--create .ts-webhook-ping-hint {
   margin: 0;
   flex: 1 1 12rem;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--ts-md3-body);
 }
 
 .ts-suite-form-page--create .ts-md3-tonal-icon-btn {
