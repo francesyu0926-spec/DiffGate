@@ -288,15 +288,23 @@ const reposCatalogEmpty = computed(
   () => !reposLoading.value && linkedRepoSelectOptions.value.length === 0,
 )
 
-/** 新建页：凭证子表单单独成卡（SSL/探测已并入 Git 内嵌区） */
-const showCreateGitAuthCard = computed(
-  () =>
-    isCreatePage.value &&
-    gitRepoPick.value === 'custom' &&
-    gitCredentialChosen.value &&
-    gitCredentialMode.value != null &&
-    gitCredentialMode.value !== 'inherit',
-)
+const bindReposSectionRef = ref<HTMLElement | null>(null)
+
+function scrollToBindRepos() {
+  bindReposSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+const gitBranchRefreshHint = computed(() => {
+  if (!canFetchGitBranches.value) {
+    return gitRepoPick.value === 'reuse' ? '请先选择复用业务仓库' : '请先填写测试仓库地址'
+  }
+  return '刷新分支列表'
+})
+
+watch(reposCatalogEmpty, (empty) => {
+  if (!isCreatePage.value) return
+  if (empty && gitRepoPick.value === 'reuse') gitRepoPick.value = 'custom'
+})
 
 const gitCredentialSelectOptions = computed((): OutlinedSelectOption[] =>
   gitCredentialOptions.map((o) => ({ value: o.value, label: o.title })),
@@ -979,6 +987,7 @@ onMounted(() => {
           </div>
         </div>
         <div
+          ref="bindReposSectionRef"
           class="dg-form-item dg-form-item--full form-group md-field-item ts-suite-bind-repos-block"
           :class="{ 'ts-suite-bind-repos-block--md3-filled': isCreatePage }"
         >
@@ -1181,13 +1190,21 @@ onMounted(() => {
                 <button
                   type="button"
                   class="ts-git-pick-card"
-                  :class="{ 'ts-git-pick-card--active': gitRepoPick === 'reuse' }"
+                  :class="{
+                    'ts-git-pick-card--active': gitRepoPick === 'reuse',
+                    'ts-git-pick-card--disabled': reposCatalogEmpty,
+                  }"
                   role="radio"
                   :aria-checked="gitRepoPick === 'reuse'"
-                  @click="gitRepoPick = 'reuse'"
+                  :aria-disabled="reposCatalogEmpty"
+                  :disabled="reposCatalogEmpty"
+                  @click="!reposCatalogEmpty && (gitRepoPick = 'reuse')"
                 >
                   <span class="ts-git-pick-card__dot" aria-hidden="true" />
-                  <span class="ts-git-pick-card__label">复用业务仓库</span>
+                  <span class="ts-git-pick-card__text">
+                    <span class="ts-git-pick-card__label">复用业务仓库</span>
+                    <span v-if="reposCatalogEmpty" class="ts-git-pick-card__sub">暂无可用业务仓库</span>
+                  </span>
                 </button>
               </div>
             </template>
@@ -1261,11 +1278,31 @@ onMounted(() => {
                 :options="linkedRepoSelectOptions"
                 searchable
                 clearable
-                :menu-surface-class="isCreatePage ? 'md-field-select-menu--md3-create' : ''"
-                :disabled="reposLoading"
+                :menu-surface-class="isCreatePage ? 'md-field-select-menu--md3-create ts-reuse-repo-menu' : ''"
+                :disabled="reposLoading || reposCatalogEmpty"
               >
                 <template v-if="isCreatePage" #label>
                   复用业务仓库 <span class="dg-form-required required-star" aria-hidden="true">*</span>
+                </template>
+                <template v-if="isCreatePage" #empty>
+                  <div v-if="!linkedRepoSelectOptions.length" class="ts-reuse-repo-menu-empty">
+                    <p class="ts-reuse-repo-menu-empty__text">
+                      暂无可选业务仓库，请先在上方「基础信息」中关联仓库，或接入新仓库。
+                    </p>
+                    <div class="ts-reuse-repo-menu-empty__actions">
+                      <a
+                        :href="repositoriesAdminHref"
+                        class="ts-md3-text-btn"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        @click.stop
+                      >前往接入仓库 ↗</a>
+                      <button type="button" class="ts-md3-text-btn" @click.stop="scrollToBindRepos">
+                        回顶部选择 ↑
+                      </button>
+                    </div>
+                  </div>
+                  <span v-else class="ts-reuse-repo-menu-empty__filter">无匹配的仓库</span>
                 </template>
               </OutlinedSelect>
             </div>
@@ -1308,11 +1345,7 @@ onMounted(() => {
                       },
                     ]"
                     :disabled="gitBranchesLoading || !canFetchGitBranches"
-                    :title="
-                      canFetchGitBranches
-                        ? '刷新分支列表'
-                        : '请先填写测试仓库地址'
-                    "
+                    :title="gitBranchRefreshHint"
                     aria-label="刷新分支列表"
                     @click="fetchGitBranches(true)"
                   >
@@ -1365,7 +1398,14 @@ onMounted(() => {
               :class="
                 isCreatePage && gitRepoPick === 'custom'
                   ? 'dg-form-grid-2 ts-suite-fw-credential-row'
-                  : 'dg-form-item dg-form-item--full form-group md-field-item ts-suite-framework-only'
+                  : [
+                      'dg-form-item',
+                      'dg-form-item--full',
+                      'form-group',
+                      'md-field-item',
+                      'ts-suite-framework-only',
+                      isCreatePage && gitRepoPick === 'reuse' ? 'ts-suite-framework-row--reuse-full' : '',
+                    ]
               "
             >
               <div class="form-group md-field-item ts-md3-filled-field">
@@ -1410,6 +1450,56 @@ onMounted(() => {
                   </template>
                 </OutlinedSelect>
               </div>
+            </div>
+            <div
+              v-if="
+                isCreatePage &&
+                gitRepoPick === 'custom' &&
+                gitCredentialChosen &&
+                gitCredentialMode === 'token'
+              "
+              class="dg-form-item dg-form-item--full form-group md-field-item ts-create-git-auth-fields"
+            >
+              <OutlinedPasswordInput
+                id="ts-form-git-token-inline"
+                v-model="gitAccessToken"
+                :label-above="false"
+                label=""
+                control-class="md-field-control--mono"
+                allow-paste
+                :helper-text="gitTokenHelper"
+              >
+                <template #label>
+                  Access Token
+                  <span class="dg-form-required required-star" aria-hidden="true">*</span>
+                </template>
+              </OutlinedPasswordInput>
+            </div>
+            <div
+              v-else-if="
+                isCreatePage &&
+                gitRepoPick === 'custom' &&
+                gitCredentialChosen &&
+                gitCredentialMode === 'ssh'
+              "
+              class="dg-form-item dg-form-item--full form-group md-field-item ts-create-git-auth-fields"
+            >
+              <OutlinedTextarea
+                id="ts-form-git-ssh-inline"
+                v-model="gitSshKey"
+                :label-above="false"
+                label=""
+                :rows="6"
+                allow-file-import
+                accept-file-types=".pem,.key,.pub,text/plain"
+                control-class="md-field-control--mono"
+                :helper-text="gitSshHelper"
+              >
+                <template #label>
+                  SSH 私钥
+                  <span class="dg-form-required required-star" aria-hidden="true">*</span>
+                </template>
+              </OutlinedTextarea>
             </div>
             <div
               v-if="isCreatePage"
@@ -1625,9 +1715,8 @@ onMounted(() => {
       </section>
 
       <section
-        v-if="form.source_type === 'git' && (!isCreatePage || showCreateGitAuthCard)"
+        v-if="form.source_type === 'git' && !isCreatePage"
         class="dg-form-card ts-suite-card ts-suite-card--advanced"
-        :class="{ 'ts-suite-card--advanced-create': isCreatePage }"
       >
         <h2 v-if="!isCreatePage" class="dg-form-card__title">
           <svg

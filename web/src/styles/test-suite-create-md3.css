@@ -390,9 +390,70 @@
 .ts-suite-form-page--create .md-field-select-menu--md3-create {
   z-index: 5000 !important;
   border: 1px solid #3c4049 !important;
-  border-radius: 8px !important;
-  background: #191c22 !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+  border-radius: 12px !important;
+  background: #252830 !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  opacity: 1 !important;
+}
+
+.ts-suite-form-page--create .md-field-select-menu--md3-create .md-field-select-empty {
+  padding: 0;
+}
+
+.ts-suite-form-page--create .md-field-select-menu--md3-create .ts-reuse-repo-menu-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 64px;
+  max-height: none;
+  padding: 14px 16px;
+  box-sizing: border-box;
+}
+
+.ts-suite-form-page--create .md-field-select-menu--md3-create .ts-reuse-repo-menu-empty__text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.72);
+  text-align: left;
+}
+
+.ts-suite-form-page--create .md-field-select-menu--md3-create .ts-reuse-repo-menu-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  width: 100%;
+}
+
+.ts-suite-form-page--create .ts-md3-text-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ts-md3-primary);
+  text-decoration: none;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.ts-suite-form-page--create a.ts-md3-text-btn:hover,
+.ts-suite-form-page--create button.ts-md3-text-btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ts-suite-form-page--create .ts-reuse-repo-menu-empty__filter {
+  display: block;
+  padding: 14px 16px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.55);
 }
 
 .ts-suite-form-page--create .ts-repos-empty-shortcut {
@@ -899,7 +960,8 @@
   align-items: center;
   gap: 10px;
   box-sizing: border-box;
-  height: 48px;
+  min-height: 48px;
+  height: auto;
   margin: 0;
   padding: 0 16px;
   border: 1px solid #2e3138;
@@ -919,8 +981,34 @@
     box-shadow 0.16s ease;
 }
 
+.ts-suite-form-page--create .ts-git-pick-card__text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
 .ts-suite-form-page--create .ts-git-pick-card__label {
   line-height: 1.35;
+}
+
+.ts-suite-form-page--create .ts-git-pick-card__sub {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--ts-md3-caption-color);
+}
+
+.ts-suite-form-page--create .ts-git-pick-card--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.ts-suite-form-page--create .ts-git-pick-card--disabled:hover {
+  border-color: #2e3138;
+  background: rgba(0, 0, 0, 0.08);
 }
 
 .ts-suite-form-page--create .ts-git-pick-card:hover {
@@ -1207,6 +1295,30 @@
   margin-bottom: 0;
 }
 
+.ts-suite-form-page--create .ts-create-git-auth-fields {
+  margin-top: 4px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--ts-md3-surface-lowest, #14161c);
+  animation: ts-md3-auth-in 0.2s ease;
+}
+
+@keyframes ts-md3-auth-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ts-suite-form-page--create .ts-create-git-auth-fields .md-field-label-above {
+  color: var(--ts-md3-title);
+}
+
 .ts-suite-form-page--create .ts-framework-opt {
   display: flex;
   align-items: center;
@@ -1243,6 +1355,31 @@
   height: auto !important;
   align-items: center;
   padding: 8px 12px 8px 16px !important;
+  background: var(--ts-md3-surface-highest) !important;
+  border: none !important;
+  border-radius: 8px 8px 0 0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: none !important;
+}
+
+.ts-suite-form-page--create
+  .ts-source-inset-panel
+  .ts-md3-filled-field
+  .md-field-select--floating-label.md-field--open
+  .md-field-select-trigger {
+  border-bottom-width: 2px !important;
+  border-bottom-color: var(--ts-md3-primary) !important;
+  box-shadow: none !important;
+}
+
+.ts-suite-form-page--create .ts-suite-framework-row--reuse-full {
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.ts-suite-form-page--create .ts-suite-framework-row--reuse-full > .form-group {
+  width: 100%;
+  max-width: 100%;
 }
 
 .ts-suite-form-page--create
