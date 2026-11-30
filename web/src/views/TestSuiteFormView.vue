@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { DG_FORM_FIELD_SPEC_KEY } from '@/form/formFieldLayout'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -169,6 +169,21 @@ const gitRepoPick = ref<'reuse' | 'custom'>('custom')
 const repositoryIds = ref<string[]>([])
 const repoOptions = ref<RepositoryItem[]>([])
 const reposLoading = ref(false)
+const bindReposEmptyStatusText = ref('当前暂无可用业务仓库')
+const reposRefreshShowCheck = ref(false)
+let reposRefreshHintTimer: ReturnType<typeof setTimeout> | null = null
+let reposRefreshCheckTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearReposRefreshFeedbackTimers() {
+  if (reposRefreshHintTimer) {
+    clearTimeout(reposRefreshHintTimer)
+    reposRefreshHintTimer = null
+  }
+  if (reposRefreshCheckTimer) {
+    clearTimeout(reposRefreshCheckTimer)
+    reposRefreshCheckTimer = null
+  }
+}
 const gitAuthPanel = ref<number | undefined>(undefined)
 const gitAuthMethod = ref<TestSuiteGitAuthMethod>('inherit')
 const gitAccessToken = ref('')
@@ -361,9 +376,8 @@ const linkedRepoSelectOptions = computed((): OutlinedSelectOption[] =>
   repoOptions.value.map((r) => ({ value: r.id, label: r.full_name })),
 )
 
-const reposCatalogEmpty = computed(
-  () => !reposLoading.value && linkedRepoSelectOptions.value.length === 0,
-)
+/** 与 loading 解耦，避免刷新时空态 ↔ 下拉整块切换闪屏 */
+const reposCatalogEmpty = computed(() => linkedRepoSelectOptions.value.length === 0)
 
 const bindReposSectionRef = ref<HTMLElement | null>(null)
 
@@ -533,6 +547,40 @@ async function loadRepoOptions() {
     repoOptions.value = await fetchRepositories()
   } catch {
     repoOptions.value = []
+  } finally {
+    reposLoading.value = false
+  }
+}
+
+/** 空态区刷新：加载文案、成功勾、Snackbar 反馈 */
+async function refreshBindReposCatalog() {
+  if (reposLoading.value) return
+  clearReposRefreshFeedbackTimers()
+  reposRefreshShowCheck.value = false
+  bindReposEmptyStatusText.value = '正在同步业务仓库列表...'
+  reposLoading.value = true
+  try {
+    repoOptions.value = await fetchRepositories()
+    const count = repoOptions.value.length
+    if (count > 0) {
+      notify(`✓ 已同步，发现 ${count} 个可用业务仓库`, 'success')
+      bindReposEmptyStatusText.value = '当前暂无可用业务仓库'
+    } else {
+      reposRefreshShowCheck.value = true
+      bindReposEmptyStatusText.value = '已刷新，暂未检测到新接入的仓库'
+      reposRefreshCheckTimer = setTimeout(() => {
+        reposRefreshShowCheck.value = false
+        reposRefreshCheckTimer = null
+      }, 1200)
+      reposRefreshHintTimer = setTimeout(() => {
+        bindReposEmptyStatusText.value = '当前暂无可用业务仓库'
+        reposRefreshHintTimer = null
+      }, 1500)
+    }
+  } catch {
+    repoOptions.value = []
+    bindReposEmptyStatusText.value = '当前暂无可用业务仓库'
+    notify('同步仓库列表失败，请稍后重试', 'error')
   } finally {
     reposLoading.value = false
   }
@@ -926,6 +974,10 @@ onMounted(() => {
   void loadRepoOptions()
   void loadEditingSuite()
 })
+
+onUnmounted(() => {
+  clearReposRefreshFeedbackTimers()
+})
 </script>
 
 <template>
@@ -1051,7 +1103,13 @@ onMounted(() => {
               <span class="md-field-label-sub">（可选，支持多选）</span>
             </p>
             <div class="ts-bind-repos-empty-slot" role="status">
-              <span class="ts-bind-repos-empty-slot__status">当前暂无可用业务仓库</span>
+              <span
+                class="ts-bind-repos-empty-slot__status"
+                :class="{
+                  'ts-bind-repos-empty-slot__status--syncing':
+                    bindReposEmptyStatusText === '正在同步业务仓库列表...',
+                }"
+              >{{ bindReposEmptyStatusText }}</span>
               <div class="ts-bind-repos-empty-slot__actions">
                 <a
                   :href="repositoryCreateHref"
@@ -1062,37 +1120,50 @@ onMounted(() => {
                 </a>
                 <button
                   type="button"
-                  class="ts-md3-tonal-capsule-btn ts-md3-tonal-capsule-btn--icon"
+                  class="ts-md3-tonal-capsule-btn ts-md3-tonal-capsule-btn--icon ts-repos-refresh-btn"
+                  :class="{ 'ts-repos-refresh-btn--loading': reposLoading }"
                   :disabled="reposLoading"
-                  title="刷新列表"
+                  title="刷新业务仓库列表"
                   aria-label="刷新业务仓库列表"
-                  @click="loadRepoOptions()"
+                  @click="refreshBindReposCatalog()"
                 >
-                  <span v-if="reposLoading" class="ts-icon-btn__spinner" aria-hidden="true" />
-                  <svg
-                    v-else
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                      stroke="currentColor"
-                      stroke-width="1.75"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
+                  <span class="ts-repos-refresh-btn__glyph" aria-hidden="true">
+                    <span v-if="reposLoading" class="ts-repos-refresh-btn__spinner" />
+                    <svg
+                      v-else-if="reposRefreshShowCheck"
+                      class="ts-repos-refresh-btn__check"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                    >
+                      <path
+                        d="M5 13l4 4L19 7"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                    <svg
+                      v-else
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                    >
+                      <path
+                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                        stroke="currentColor"
+                        stroke-width="1.75"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </span>
                 </button>
               </div>
             </div>
-            <p class="ts-bind-repos-hint ts-bind-repos-hint--below-slot">
-              保存后自动写入对应业务仓库的
-              <span class="ts-link-repos-mono">test_suite_id</span>
-              ，建立双向追溯绑定
-            </p>
           </template>
           <OutlinedSelect
             v-else
@@ -1132,13 +1203,6 @@ onMounted(() => {
                   @click.stop.prevent="goRepositoryCreate"
                 >前往接入仓库 ↗</a>
               </div>
-            </template>
-            <template #helper>
-              <span class="ts-bind-repos-hint">
-                保存后自动写入对应业务仓库的
-                <span class="ts-link-repos-mono">test_suite_id</span>
-                ，建立双向追溯绑定
-              </span>
             </template>
           </OutlinedSelect>
         </div>

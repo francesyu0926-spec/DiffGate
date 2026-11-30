@@ -113,14 +113,16 @@ function notify(text: string, color: 'success' | 'error' = 'success') {
 }
 
 const headers = [
-  { title: '标识 (slug)', key: 'slug', width: '20%' },
-  { title: '显示名称', key: 'name', width: '25%' },
-  { title: '来源', key: 'source_type', width: '15%', align: 'center' as const },
-  { title: '索引 / 用例', key: 'index_stats', width: '10%', align: 'center' as const },
-  { title: '关联仓库', key: 'repo_count', width: '10%', align: 'center' as const },
-  { title: '启用', key: 'enabled', width: '10%', align: 'center' as const },
-  { title: '操作', key: 'actions', sortable: false, width: '10%', align: 'center' as const },
+  { title: '标识 (slug)', key: 'slug', width: '22%', align: 'start' as const },
+  { title: '显示名称', key: 'name', width: '24%', align: 'start' as const },
+  { title: '来源', key: 'source_type', width: '16%', align: 'start' as const },
+  { title: '索引 / 用例', key: 'index_stats', width: '10%', align: 'end' as const },
+  { title: '关联仓库', key: 'repo_count', width: '10%', align: 'end' as const },
+  { title: '启用', key: 'enabled', width: '9%', align: 'end' as const },
+  { title: '操作', key: 'actions', sortable: false, width: '9%', align: 'end' as const },
 ]
+
+const tableHasRows = computed(() => rows.value.length > 0)
 
 function sourceChipClass(source: TestSuiteSourceType | undefined | null) {
   const s = source || 'manual'
@@ -311,8 +313,31 @@ onMounted(() => void load())
         class="ts-table"
         :items-per-page-options="tablePerPageOptions"
       >
+        <template #no-data>
+          <div class="ts-table-empty">
+            <div class="ts-table-empty__icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                  stroke="#A8C7FA"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+            <p class="ts-table-empty__title">还没有创建任何用例集</p>
+            <p class="ts-table-empty__sub">
+              登记 API 测试平台用例集标识，即可在仓库配置中建立精准回归绑定
+            </p>
+            <button type="button" class="ts-table-empty__cta" @click="openCreate">
+              <span class="ts-table-empty__cta-plus" aria-hidden="true">+</span>
+              立即新建用例集
+            </button>
+          </div>
+        </template>
         <template #bottom>
-          <div class="ts-pagination-wrapper">
+          <div v-if="tableHasRows" class="ts-pagination-wrapper">
             <div class="ts-pagination-left">
               <span class="ts-pagination-label">每页</span>
               <v-select
@@ -355,7 +380,7 @@ onMounted(() => void load())
           <span class="ts-cell-name">{{ item.name }}</span>
         </template>
         <template #item.source_type="{ item }">
-          <div class="ts-cell-center">
+          <div class="ts-cell-start">
             <v-chip
               size="x-small"
               variant="flat"
@@ -367,15 +392,15 @@ onMounted(() => void load())
           </div>
         </template>
         <template #item.index_stats="{ item }">
-          <div class="ts-cell-center ts-index-cell">
+          <div class="ts-cell-end ts-index-cell">
             <span class="ts-cell-muted">{{ formatIndexStats(item) }}</span>
           </div>
         </template>
         <template #item.repo_count="{ item }">
-          <div class="ts-cell-center ts-cell-num">{{ item.repo_count }}</div>
+          <div class="ts-cell-end ts-cell-num">{{ item.repo_count }}</div>
         </template>
         <template #item.enabled="{ item }">
-          <div class="ts-cell-center">
+          <div class="ts-cell-end">
             <v-switch
               :model-value="item.enabled"
               color="primary"
@@ -387,7 +412,7 @@ onMounted(() => void load())
           </div>
         </template>
         <template #item.actions="{ item }">
-          <div class="ts-row-actions">
+          <div class="ts-row-actions ts-row-actions--end">
             <v-tooltip
               v-if="item.source_type !== 'manual'"
               v-bind="tsActionTooltipBase"
@@ -632,14 +657,20 @@ onMounted(() => void load())
   width: 100%;
 }
 .ts-table :deep(.v-data-table__thead th) {
-  color: rgba(255, 255, 255, 0.6) !important;
+  color: #9da1ae !important;
   font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  background: #1c1c1c !important;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  background: #1e2129 !important;
   padding: 12px 16px !important;
   vertical-align: middle;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+.ts-table :deep(th.v-data-table-column--align-end .v-data-table-header__content) {
+  justify-content: flex-end;
+}
+.ts-table :deep(th.v-data-table-column--align-start .v-data-table-header__content) {
+  justify-content: flex-start;
 }
 .ts-table :deep(.v-data-table__td) {
   color: rgba(255, 255, 255, 0.88) !important;
@@ -670,9 +701,14 @@ onMounted(() => void load())
   color: rgba(255, 255, 255, 0.42);
   font-size: 12px;
 }
-.ts-cell-center {
+.ts-cell-start {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
+  width: 100%;
+}
+.ts-cell-end {
+  display: flex;
+  justify-content: flex-end;
   width: 100%;
 }
 .ts-cell-num {
@@ -717,6 +753,72 @@ onMounted(() => void load())
   justify-content: center;
   gap: 16px;
   position: relative;
+}
+.ts-row-actions--end {
+  justify-content: flex-end;
+}
+.ts-table :deep(.v-data-table-rows-no-data > td) {
+  padding: 0 !important;
+  border-bottom: none !important;
+  background: #1c1c1c !important;
+}
+.ts-table-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: 32px 24px 40px;
+  text-align: center;
+}
+.ts-table-empty__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 16px;
+  border-radius: 999px;
+  background: rgba(168, 199, 250, 0.08);
+}
+.ts-table-empty__title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #e2e2e9;
+}
+.ts-table-empty__sub {
+  margin: 0 0 20px;
+  max-width: 360px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #8e9099;
+}
+.ts-table-empty__cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 18px;
+  border: none;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: #a8c7fa;
+  background: rgba(168, 199, 250, 0.12);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.ts-table-empty__cta:hover {
+  background: rgba(168, 199, 250, 0.2);
+}
+.ts-table-empty__cta-plus {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
 }
 .ts-action-tip-wrap {
   display: inline-flex;
@@ -810,22 +912,24 @@ onMounted(() => void load())
   flex: 0 0 88px;
 }
 .ts-page-size-select :deep(.v-field) {
-  min-height: 34px !important;
-  height: 34px !important;
-  background-color: rgba(255, 255, 255, 0.05) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  min-height: 32px !important;
+  height: 32px !important;
+  background-color: #23262e !important;
+  border: none !important;
   border-radius: 8px;
   font-size: 13px;
+  box-shadow: none !important;
 }
 .ts-page-size-select :deep(.v-field__input) {
-  min-height: 34px;
-  padding: 0 12px !important;
+  min-height: 32px;
+  padding: 0 10px !important;
   justify-content: center;
   text-align: center;
 }
 .ts-page-size-select :deep(.v-field__outline),
 .ts-page-size-select :deep(.v-field__overlay) {
   opacity: 0 !important;
+  display: none !important;
 }
 .ts-page-buttons {
   display: flex;

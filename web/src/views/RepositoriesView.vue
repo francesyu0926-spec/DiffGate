@@ -466,17 +466,10 @@ onMounted(async () => {
               </div>
             </div>
             <div class="repo-empty-module__actions">
-              <v-btn
-                class="text-none cta-new-analysis cta-new-analysis--ghost"
-                color="primary"
-                size="small"
-                variant="outlined"
-                rounded="pill"
-                prepend-icon="mdi-plus"
-                @click="openCreate"
-              >
+              <button type="button" class="ts-table-empty__cta" @click="openCreate">
+                <span class="ts-table-empty__cta-plus" aria-hidden="true">+</span>
                 添加仓库
-              </v-btn>
+              </button>
             </div>
           </div>
         </v-card-text>
@@ -890,8 +883,7 @@ onMounted(async () => {
 .repo-search-field :deep(.v-field__outline) {
   opacity: 0 !important;
 }
-.repo-toolbar .cta-new-analysis,
-.repo-empty-module__actions .cta-new-analysis {
+.repo-toolbar .cta-new-analysis {
   flex-shrink: 0;
 }
 .cta-new-analysis :deep(.v-btn__prepend .v-icon) {
@@ -1316,6 +1308,31 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   background: transparent;
+}
+.repo-empty-module__actions .ts-table-empty__cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 18px;
+  border: none;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: #a8c7fa;
+  background: rgba(168, 199, 250, 0.12);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.repo-empty-module__actions .ts-table-empty__cta:hover {
+  background: rgba(168, 199, 250, 0.2);
+}
+.repo-empty-module__actions .ts-table-empty__cta-plus {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
 }
 .repo-kpi-card .kpi-value {
   font-variant-numeric: tabular-nums;
